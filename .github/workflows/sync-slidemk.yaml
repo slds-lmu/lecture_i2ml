@@ -1,0 +1,152 @@
+# sync-slidemk — keep the lecture's read-only slidemk/ copy of the central
+# style/ and latex-math/ current, so Overleaf compiles with what slidemk uses.
+#
+# Consumer:  GitHub Actions.
+# Path:      <lecture>/.github/workflows/sync-slidemk.yaml
+# Managed:   template in lecture_service_2 `ci/sync-slidemk.yaml`; copied
+#            verbatim into each lecture. Edit the template, then re-copy.
+#            Do not edit lecture copies directly.
+# Applied:   from the default branch, after the copy is committed there
+#            (schedules only run on the default branch).
+#
+# What it does: checks out the lecture's default branch and lecture_service_2
+# `main`, runs `bin/slidemk-vendor.sh` (replaces slidemk/style/ and
+# slidemk/latex-math/, rewrites slidemk/README.md) and stops if nothing
+# changed: every commit is something Overleaf users have to pull. Otherwise it
+# commits as github-actions[bot] and
+#   - pushes to the default branch, then starts slide-check there (pushes
+#     made with GITHUB_TOKEN start no other workflow; workflow_dispatch is the
+#     exception), which also deploys the status page;
+#   - if the push is refused (protected branch: lecture_i2ml/master and
+#     lecture_sl/main are), force-pushes the commit to `slidemk-sync`, opens a
+#     PR to the default branch unless one is open (as the old
+#     update-latex-math did), and starts slide-check on `slidemk-sync`.
+#
+# Secrets: LECTURE_SERVICE_TOKEN (organization secret, read-only access to the
+# private lecture_service_2), as in slide-check.
+# Repository setting needed for the PR fallback: "Allow GitHub Actions to
+# create and approve pull requests".
+
+name: sync-slidemk
+
+on:
+  schedule:
+    # Weekly, Monday 04:17 UTC (off the full hour, when GitHub's scheduler is
+    # busiest).
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+# Push the commit and open the PR (contents, pull-requests), start
+# slide-check (actions).
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+# Two syncs at once would race on the same commit; queue them instead.
+concurrency:
+  group: sync-slidemk
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      # A dispatched run may be started on any branch; the copy always goes
+      # to the default branch. The schedule event carries no repository
+      # payload, so ask the API.
+      - name: Find the default branch
+        id: default
+        run: echo "branch=$(gh api "repos/$REPO" --jq .default_branch)" >> "$GITHUB_OUTPUT"
+
+      # Credentials stay in this checkout: the job pushes with GITHUB_TOKEN.
+      - name: Checkout lecture
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.default.outputs.branch }}
+          path: lecture
+          show-progress: false
+
+      # Outside slidemk/, so the copy never contains the checkout.
+      - name: Checkout lecture_service_2
+        uses: actions/checkout@v4
+        with:
+          repository: slds-lmu/lecture_service_2
+          # Branch of lecture_service_2 to copy from: main, the branch
+          # slide-check builds against.
+          ref: main
+          path: lecture_service
+          token: ${{ secrets.LECTURE_SERVICE_TOKEN || github.token }}
+          show-progress: false
+          # Keep LECTURE_SERVICE_TOKEN out of lecture_service/.git/config.
+          persist-credentials: false
+
+      - name: Refresh slidemk/
+        id: vendor
+        working-directory: lecture
+        run: |
+          ../lecture_service/bin/slidemk-vendor.sh .
+          git add -A slidemk
+          if git diff --cached --quiet; then
+            echo "slidemk/ is up to date; nothing to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --cached --stat
+          sha="$(git -C ../lecture_service rev-parse --short HEAD)"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Update slidemk/ from lecture_service_2 $sha"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push and start slide-check (PR if the branch is protected)
+        if: ${{ steps.vendor.outputs.changed == 'true' }}
+        working-directory: lecture
+        env:
+          BRANCH: ${{ steps.default.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if git push origin "HEAD:refs/heads/$BRANCH"; then
+            gh workflow run slide-check.yaml -R "$REPO" --ref "$BRANCH"
+            echo "Pushed to $BRANCH and started slide-check there."
+            exit 0
+          fi
+
+          echo "::warning::Push to $BRANCH refused (protected?); using branch slidemk-sync and a PR."
+          git push --force origin "HEAD:refs/heads/slidemk-sync"
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run slide-check.yaml -R "$REPO" --ref slidemk-sync
+
+          # Link the dispatched run in the PR body. It takes a few seconds to
+          # appear; fall back to the run list filtered to the branch.
+          run_url="$GITHUB_SERVER_URL/$REPO/actions/workflows/slide-check.yaml?query=branch%3Aslidemk-sync"
+          for _ in 1 2 3 4 5 6; do
+            sleep 5
+            url="$(gh run list -R "$REPO" --workflow slide-check.yaml --branch slidemk-sync \
+              --event workflow_dispatch --limit 1 --json url,createdAt \
+              --jq ".[] | select(.createdAt >= \"$started\") | .url")"
+            if [ -n "$url" ]; then run_url="$url"; break; fi
+          done
+
+          body="$(cat <<EOF
+          Automated refresh of \`slidemk/\` (the read-only copy of the central style and latex-math that Overleaf compiles with) from lecture_service_2 \`$(git -C ../lecture_service rev-parse --short HEAD)\`.
+
+          The push to \`$BRANCH\` was refused (branch protection), so the update comes as this PR.
+
+          **slide-check:** [run on \`slidemk-sync\`]($run_url). It was started by hand (workflow_dispatch) and therefore does not show as a check of this PR; a PR opened by GitHub Actions starts no \`pull_request\` run either. To get slide-check as a PR check, close and reopen this PR (\`slidemk/**\` is in its paths).
+
+          Merging updates \`slidemk/\` on \`$BRANCH\`; Overleaf users then pull the change into their project.
+          EOF
+          )"
+
+          pr="$(gh pr list -R "$REPO" --head slidemk-sync --base "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" -R "$REPO" --body "$body"
+            echo "Updated PR #$pr."
+          else
+            gh pr create -R "$REPO" --head slidemk-sync --base "$BRANCH" \
+              --title "Update slidemk/ from lecture_service_2" --body "$body"
+          fi
