@@ -1,0 +1,151 @@
+% Exercise: k-nearest neighbors by hand (Ch. 5): distances, scaling, k-NN regression and extrapolation.
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-knn-table, include = FALSE>>=
+x_star = c(x1 = 4.20, x2 = 2.40)
+trees_nn = data.table(
+  tree = paste0("T", 1:6),
+  x1 = c(4.30, 4.08, 4.21, 4.19, 4.25, 4.60),
+  x2 = c(2.45, 2.52, 2.20, 2.62, 2.10, 2.50),
+  species = c("oak", "oak", "beech", "beech", "beech", "oak")
+)
+trees_nn[, `:=`(
+  euclid = sqrt((x1 - x_star[["x1"]])^2 + (x2 - x_star[["x2"]])^2),
+  manhattan = abs(x1 - x_star[["x1"]]) + abs(x2 - x_star[["x2"]]),
+  euclid_cm = sqrt((100 * (x1 - x_star[["x1"]]))^2 + (x2 - x_star[["x2"]])^2)
+)]
+# Majority vote among the k nearest trees for a given distance column
+knn_vote = function(dist_col, k) {
+  votes = trees_nn[order(get(dist_col))][seq_len(k), species]
+  names(which.max(table(votes)))
+}
+nearest = function(dist_col, k) paste(trees_nn[order(get(dist_col))][seq_len(k), tree], collapse = ", ")
+@
+
+$k$-NN needs no model fitting: it predicts for a new tree by looking at the $k$ most similar labeled trees.
+
+\begin{enumerate}[a)]
+
+\item The table lists six labeled archive trees close to an unlabeled tree $\xv_\ast = (\Sexpr{fmt(x_star[["x1"]])}, \Sexpr{fmt(x_star[["x2"]])})^T$.
+
+\begin{minipage}{0.45\textwidth}
+\begin{center}
+\begin{tabular}{lrrl}
+  \hline
+  tree & DBH $x_1$ (m) & biomass $x_2$ (t) & species \\
+  \hline
+<<uc-knn-table-rows, results = "asis">>=
+cat(trees_nn[, sprintf("%s & %s & %s & %s \\\\", tree, fmt(x1), fmt(x2), species)], sep = "\n")
+@
+  \hline
+\end{tabular}
+\end{center}
+\end{minipage}
+\hfill
+\begin{minipage}{0.5\textwidth}
+<<uc-knn-table-plot, fig.width = 4.5, fig.height = 3, out.width = "100%">>=
+ggplot(data = trees_nn, aes(x = x1, y = x2)) +
+  geom_point(aes(col = species), size = 2.5) +
+  geom_text(aes(label = tree), nudge_y = 0.04, size = 3.5) +
+  annotate("point", x = x_star[["x1"]], y = x_star[["x2"]], shape = 4, size = 3, stroke = 1.2) +
+  annotate("text", x = x_star[["x1"]], y = x_star[["x2"]] + 0.04, label = "x[symbol('*')]", parse = TRUE) +
+  scale_color_manual(values = c(beech = species_colors[["0"]], oak = species_colors[["1"]])) +
+  coord_equal() +
+  labs(x = expression(x[1]), y = expression(x[2])) +
+  theme_bw()
+@
+\end{minipage}
+
+\begin{enumerate}[i)]
+  \item Compute the Euclidean and the Manhattan distance of each tree to $\xv_\ast$. Classify $\xv_\ast$ with $k$-NN for $k = 3$ and $k = 5$, using each of the two distances.
+  \item A colleague stores DBH in cm instead of m. Recompute the Euclidean distances. Which trees are now the three nearest neighbors, and what is the prediction for $k = 3$?
+  \item What should you do before applying $k$-NN? Would storing DBH in cm change the predictions of a logistic regression model?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+
+\begin{center}
+\begin{tabular}{lrrr}
+  \hline
+  tree & Euclidean & Manhattan & Euclidean, DBH in cm \\
+  \hline
+<<uc-knn-sol-rows, results = "asis">>=
+cat(trees_nn[, sprintf(
+  "%s (%s) & %s & %s & %s \\\\", tree, species, fmt(euclid, 3), fmt(manhattan, 3), fmt(euclid_cm, 3)
+)], sep = "\n")
+@
+  \hline
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item Euclidean: the 3 nearest trees are \Sexpr{nearest("euclid", 3)}, so $k = 3$ predicts ``\Sexpr{knn_vote("euclid", 3)}''; with \Sexpr{nearest("euclid", 5)}, $k = 5$ predicts ``\Sexpr{knn_vote("euclid", 5)}''.
+  \item Manhattan: the 3 nearest trees are \Sexpr{nearest("manhattan", 3)}, so $k = 3$ predicts ``\Sexpr{knn_vote("manhattan", 3)}''; $k = 5$ predicts ``\Sexpr{knn_vote("manhattan", 5)}''.
+    So for $k = 3$, the choice of the distance changes the prediction: Manhattan distance favors trees that differ in one feature only (T3, T4) over trees that differ a little in both (T2).
+  \item DBH in cm: the 3 nearest trees are \Sexpr{nearest("euclid_cm", 3)}, so $k = 3$ predicts ``\Sexpr{knn_vote("euclid_cm", 3)}''.
+    Differences in DBH are now measured in units of 1 cm and completely dominate the differences in biomass (at most 0.3 t), so the biomass is practically ignored.
+  \item Before applying $k$-NN, bring the features to a comparable scale, e.g., by standardizing them (subtract the mean, divide by the standard deviation). mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).
+  \item Logistic regression is not affected: if $x_1$ is multiplied by 100, the estimated coefficient $\hat\theta_1$ is simply divided by 100, and all predictions stay the same.
+\end{itemize}
+}
+\fi
+
+<<uc-knn-regression, include = FALSE>>=
+trees_reg = data.table(
+  x1 = c(1.0, 2.0, 2.5, 3.0, 3.5, 4.5, 5.5, 6.0),
+  x2 = c(0.4, 1.0, 1.3, 1.8, 2.0, 4.0, 6.2, 7.1)
+)
+knn_reg = function(x1_new, k = 3) mean(trees_reg[order(abs(x1 - x1_new))][seq_len(k), x2])
+x1_query = c(3.2, 7.5)
+pred_knn = sapply(x1_query, knn_reg)
+fit_lin_all = lm(x2 ~ x1, data = dt)
+fit_poly8_all = lm(x2 ~ poly(x1, 8, raw = TRUE), data = dt)
+pred_extra = c(
+  lin = predict(fit_lin_all, data.frame(x1 = 7.5))[[1]],
+  poly8 = predict(fit_poly8_all, data.frame(x1 = 7.5))[[1]]
+)
+@
+
+\item \textbf{Bonus:} $k$-NN also works for regression: it predicts the mean target of the $k$ nearest neighbors. The table lists eight archive trees.
+
+\begin{center}
+\begin{tabular}{l*{8}{r}}
+  \hline
+  DBH $x_1$ (m) & \Sexpr{paste(fmt(trees_reg$x1, 1), collapse = " & ")} \\
+  biomass $x_2$ (t) & \Sexpr{paste(fmt(trees_reg$x2, 1), collapse = " & ")} \\
+  \hline
+\end{tabular}
+\end{center}
+
+\begin{enumerate}[i)]
+  \item Predict the biomass of a tree with a DBH of 3.2 m and of a tree with a DBH of 7.5 m, using $k = 3$.
+  \item Sketch the $k = 3$ prediction for DBH values between 4.5 m and 8 m.
+  \item For a DBH of 7.5 m, a linear model fitted to all archive trees predicts $\Sexpr{fmt(pred_extra[["lin"]])}$ t, and a polynomial of degree 8 predicts $\Sexpr{fmt(pred_extra[["poly8"]])}$ t.
+    What does $k$-NN do outside the range of the training data? Compare.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item DBH 3.2 m: the nearest trees have DBH 3.0, 3.5 and 2.5 m, so the prediction is $(1.8 + 2.0 + 1.3) / 3 = \Sexpr{fmt(pred_knn[1])}$ t.
+    DBH 7.5 m: the nearest trees have DBH 6.0, 5.5 and 4.5 m, so the prediction is $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn[2])}$ t.
+  \item The prediction is a step function. On $[4.5, 4.75)$ the neighbors are the trees with DBH 4.5, 5.5 and 3.5 m (prediction \Sexpr{fmt(knn_reg(4.6))} t).
+    From 4.75 m on (the midpoint between 3.5 and 6.0), the neighbors are always the three largest trees, and the prediction stays constant at \Sexpr{fmt(pred_knn[2])} t (see plot).
+  \item $k$-NN cannot extrapolate: beyond the data, it predicts the same constant, and it never predicts a value outside the range of the observed targets.
+    This is safe (no absurd predictions like the polynomial's) but biased if biomass keeps growing with DBH, as the linear model assumes.
+\end{itemize}
+}
+\fi
+
+<<uc-knn-regression-sol, include = show_solution, fig.height = 3>>=
+grid_knn = data.table(x1 = seq(0.5, 8, by = 0.005))
+grid_knn[, x2 := sapply(x1, knn_reg)]
+ggplot(data = trees_reg, aes(x = x1, y = x2)) +
+  geom_step(data = grid_knn, col = "#35B779") +
+  geom_point(size = 2) +
+  labs(x = expression(x[1]), y = expression(x[2]), title = "k-NN regression with k = 3") +
+  theme_bw()
+@
+
+\end{enumerate}

@@ -1,0 +1,149 @@
+% Exercise: choosing a classifier for deployment (Ch. 4 evaluation with k-NN from Ch. 5).
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-eval-fit, include = FALSE>>=
+# k-NN with plain majority vote (rectangular kernel) on standardized features
+knn_k = c(1, 15, 200)
+learners_eval = c(
+  lapply(knn_k, function(k) {
+    lrn("classif.kknn", id = paste0("k = ", k), k = k, kernel = "rectangular", scale = TRUE, predict_type = "prob")
+  }),
+  list(lrn("classif.log_reg", id = "logistic regression", predict_type = "prob"))
+)
+names(learners_eval) = sapply(learners_eval, function(learner) learner$id)
+
+# Training error (fit and evaluate on all trees) and 10-fold CV error
+ce_train = sapply(learners_eval, function(learner) {
+  learner_train = learner$clone()
+  learner_train$train(task)
+  learner_train$predict(task)$score(msr("classif.ce"))[[1]]
+})
+set.seed(1)
+cv10 = rsmp("cv", folds = 10)$instantiate(task)
+rr_eval = lapply(learners_eval, function(learner) resample(task, learner, cv10))
+ce_cv = sapply(rr_eval, function(rr) rr$aggregate(msr("classif.ce"))[[1]])
+pred_pooled = lapply(rr_eval, function(rr) rr$prediction())
+auc_pooled = sapply(pred_pooled, function(pred) pred$score(msr("classif.auc"))[[1]])
+n_train_cv = task$nrow - length(cv10$test_set(1))
+
+# ROC points from pooled CV predictions: one point per distinct predicted probability
+roc_points = function(pred) {
+  prob = pred$prob[, "1"]
+  is_pos = pred$truth == "1"
+  thresholds = c(Inf, sort(unique(prob), decreasing = TRUE))
+  rbindlist(lapply(thresholds, function(threshold) {
+    data.table(fpr = mean(prob[!is_pos] >= threshold), tpr = mean(prob[is_pos] >= threshold))
+  }))
+}
+roc_all = rbindlist(lapply(pred_pooled[c("k = 1", "k = 15", "logistic regression")], roc_points), idcol = "model")
+roc_k1 = roc_points(pred_pooled[["k = 1"]])[2]
+n_scores_k15 = length(unique(pred_pooled[["k = 15"]]$prob[, "1"]))
+@
+
+The agency wants to restore the lost species labels with a classifier and asks you which one to use.
+
+\begin{enumerate}[a)]
+
+\item We fit $k$-NN (standardized features, majority vote) with $k \in \{1, 15, 200\}$ to all \Sexpr{task$nrow} labeled trees.
+The figure shows the decision regions of the three models A, B and C, zoomed into the region where the two species overlap.
+
+<<uc-eval-knn-plot, fig.width = 12, fig.height = 4.2, out.width = "100%">>=
+panels_knn = c(A = "k = 15", B = "k = 1", C = "k = 200")
+plots_knn = lapply(names(panels_knn), function(panel) {
+  vis = as_visualizer(
+    task,
+    learner = learners_eval[[panels_knn[[panel]]]]$clone(),
+    x1_limits = c(2.5, 6),
+    x2_limits = c(1, 4),
+    n_points = 200L
+  )
+  vis$set_theme(vis_theme)
+  vis$add_boundary(alpha = 1)
+  vis$add_training_data(alpha = 0.8)
+  vis$plot() +
+    coord_cartesian(xlim = c(2.5, 6), ylim = c(1, 4), expand = FALSE) +
+    scale_fill_viridis_c(limits = c(0, 1)) +
+    labs(title = paste("model", panel), fill = "probability for 1 ('oak')")
+})
+Reduce(`+`, plots_knn) + plot_layout(guides = "collect")
+@
+
+\begin{enumerate}[i)]
+  \item Which $k$ belongs to which model?
+  \item Rank the models by their training error. What is the training error for $k = 1$, and why?
+  \item Which model do you expect to have the lowest test error? Explain using the terms underfitting and overfitting.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item B: $k = 1$ (small islands around single trees, very ragged boundary); A: $k = 15$; C: $k = 200$ (smoothest boundary).
+  \item Training errors: $k = 1$: \Sexpr{fmt(ce_train[["k = 1"]], 3)}, $k = 15$: \Sexpr{fmt(ce_train[["k = 15"]], 3)}, $k = 200$: \Sexpr{fmt(ce_train[["k = 200"]], 3)}.
+    For $k = 1$ the training error is 0: every training tree is its own nearest neighbor and therefore predicts its own label.
+  \item The 10-fold CV errors are \Sexpr{fmt(ce_cv[["k = 1"]], 3)} ($k = 1$), \Sexpr{fmt(ce_cv[["k = 15"]], 3)} ($k = 15$) and \Sexpr{fmt(ce_cv[["k = 200"]], 3)} ($k = 200$).
+    $k = 1$ overfits: it reproduces every single tree, including trees that lie in the region of the other species. $k = 200$ underfits: it averages over a fifth of all trees and smooths away the local structure of the boundary. $k = 15$ is a good compromise.
+    The training error is useless for choosing $k$: it is lowest for the model that overfits most.
+\end{itemize}
+}
+\fi
+
+\item The agency wants to use the $k = 15$ model, trained on all labeled trees, and asks: ``What share of the restored labels will be wrong?''
+\begin{enumerate}[i)]
+  \item Explain to the agency why we cannot compute the generalization error $\GE(\fh, \rho_{\text{CE}})$ of this model directly, and why its training error is no answer either.
+  \item 10-fold CV gives $\GEh(\ind, \JJ, \rho_{\text{CE}}) = \Sexpr{fmt(ce_cv[["k = 15"]], 3)}$. Does this number evaluate the model $\fh$ or the inducer $\ind$? Explain the difference.
+  \item Why is this estimate pessimistically biased? How could we reduce the bias, and at what cost?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item The generalization error is the expected loss of $\fh$ on new trees from the same population. We would need the unknown data distribution or labeled trees that were not used for training, but we used all labeled trees for training.
+    The training error is optimistic, as the model has already seen these trees (for $k = 1$ it is even 0).
+    We also have to assume that the trees with lost labels come from the same population as the labeled archive trees.
+  \item CV evaluates the inducer $\ind$, i.e., the learning algorithm ``$k$-NN with $k = 15$, trained on \Sexpr{n_train_cv} trees'': it trains 10 different models, each on 9 folds, and tests each on the remaining fold.
+    None of these 10 models is $\fh$, the model trained on all \Sexpr{task$nrow} trees; we use the estimate for the inducer as a proxy for $\fh$.
+  \item Each CV model is trained on fewer trees (\Sexpr{n_train_cv} instead of \Sexpr{task$nrow}) and is therefore expected to be slightly worse than $\fh$. So the estimate tends to be too high, i.e., pessimistic.
+    More folds (e.g., 20-fold CV or leave-one-out) give larger training sets and less bias, but require more model fits (leave-one-out: \Sexpr{task$nrow}), and the estimate's variance can increase.
+  \item Remark: since we chose $k = 15$ because it had the lowest CV error, the estimate is also slightly optimistic. This is covered in the chapter on tuning.
+\end{itemize}
+}
+\fi
+
+\item The figure shows ROC curves computed from the pooled predictions of the 10-fold CV in a) for $k$-NN with $k = 1$, $k$-NN with $k = 15$ and logistic regression.
+
+<<uc-eval-roc, fig.height = 4, fig.width = 10, out.width = "90%">>=
+p_roc = ggplot(data = roc_all, aes(x = fpr, y = tpr, col = model)) +
+  geom_abline(linetype = "dashed", col = "gray") +
+  geom_path() +
+  geom_point(size = 1) +
+  labs(x = "FPR", y = "TPR", col = NULL) +
+  theme_bw()
+p_roc_full = p_roc +
+  annotate("rect", xmin = 0, xmax = 0.2, ymin = 0.8, ymax = 1, fill = NA, col = "black", linetype = "dotted") +
+  coord_equal() +
+  ggtitle("ROC curves")
+p_roc_zoom = p_roc +
+  coord_equal(xlim = c(0, 0.2), ylim = c(0.8, 1)) +
+  ggtitle("zoomed into the dotted rectangle")
+p_roc_full + p_roc_zoom + plot_layout(guides = "collect")
+@
+
+\begin{enumerate}[i)]
+  \item Why does the ROC curve for $k = 1$ consist of only two straight segments? What does its kink correspond to?
+  \item At most how many points (besides $(0, 0)$ and $(1, 1)$) can the ROC curve of a $k$-NN classifier with $k = 5$ have? And with a general $k$?
+  \item The AUCs are \Sexpr{fmt(auc_pooled[["k = 1"]], 3)} ($k = 1$), \Sexpr{fmt(auc_pooled[["k = 15"]], 3)} ($k = 15$) and \Sexpr{fmt(auc_pooled[["logistic regression"]], 3)} (logistic regression). Which model would you deploy for the agency? Give two arguments.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item With $k = 1$, the predicted probability for ``oak'' is the label of the single nearest neighbor, i.e., always 0 or 1. Every threshold in $(0, 1]$ therefore gives the same hard labels, so there is only one point besides $(0, 0)$ and $(1, 1)$: the (FPR, TPR) of the hard predictions, here (\Sexpr{fmt(roc_k1$fpr, 3)}, \Sexpr{fmt(roc_k1$tpr, 3)}).
+    The AUC of such a curve is $(1 + \text{TPR} - \text{FPR}) / 2$.
+  \item With $k = 5$, the predicted probabilities lie in $\{0, 0.2, 0.4, 0.6, 0.8, 1\}$. Each of the at most 6 distinct values is one threshold, giving at most 5 points besides $(0, 0)$ and $(1, 1)$. In general, a $k$-NN classifier with majority vote gives at most $k$ such points (for $k = 15$, \Sexpr{n_scores_k15} distinct probabilities occur, giving \Sexpr{n_scores_k15 - 1} points).
+  \item $k = 1$ is clearly worse. $k = 15$ and logistic regression perform about equally well (AUC as above, CV error \Sexpr{fmt(ce_cv[["k = 15"]], 3)} vs.\ \Sexpr{fmt(ce_cv[["logistic regression"]], 3)}).
+    We would deploy logistic regression: it is a simple, interpretable rule with 3 coefficients, it does not need to store all labeled trees and search through them for every prediction, and it does not depend on the scale of the features.
+\end{itemize}
+}
+\fi
+
+\end{enumerate}

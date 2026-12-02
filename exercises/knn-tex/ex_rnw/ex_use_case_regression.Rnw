@@ -1,0 +1,280 @@
+% Exercise: predicting tree biomass (Ch. 2 regression, Ch. 4 overfitting and metrics).
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-reg-models, include = FALSE>>=
+fit_lin = lm(x2 ~ x1, data = dt)
+fit_sq = lm(x2 ~ I(x1^2), data = dt)
+fit_shift = lm(x2 ~ x1 + class, data = dt)
+fit_inter = lm(x2 ~ x1 * class, data = dt)
+mse = function(fit) mean(residuals(fit)^2)
+slopes_species = c(
+  beech = coef(lm(x2 ~ x1, data = dt[class == 0]))[["x1"]],
+  oak = coef(lm(x2 ~ x1, data = dt[class == 1]))[["x1"]]
+)
+@
+
+Estimating the biomass of trees is essential for assessing forest carbon stocks, but direct measurement is destructive and labor-intensive.
+Since \texttt{DBH} is easy to record and closely related to total wood mass, it serves as a key variable for predicting biomass.
+
+\begin{enumerate}[a)]
+
+\item Explain which variable plays the role of \textit{feature} and \textit{target}, respectively.
+Assume we obtain the following linear model. Estimate the coefficient associated with $x_1$ from the plot and interpret it.
+
+<<uc-reg-lm>>=
+p_empty = ggplot(data = dt, aes(x = x1, y = x2)) +
+  labs(x = expression(x[1]), y = expression(x[2])) +
+  theme_bw()
+p_point = p_empty +
+  geom_point(col = "darkgray", alpha = 0.3)
+p_lm = p_point +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, col = "black")
+p_lm
+@
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item Feature: \texttt{DBH} ($x_1$); target: \texttt{biomass} ($x_2$); task: regression.
+  \item The fitted slope is roughly 1.4 (exactly \Sexpr{fmt(coef(fit_lin)[["x1"]])}): a tree with a 1 m larger DBH has, on average, about 1.4 t more biomass.
+    The model can serve as a simple explanatory model or as a coarse predictive baseline.
+\end{itemize}
+}
+\fi
+
+\item It seems that the model does not fit the data too well. What is the model's tendency for observations with large $x_1$ value?
+Come up with a suitable transformation of $x_1$ that might improve the model fit. Describe how the transformed point cloud and model will look. How do the computation of the $x_1$ coefficient and its interpretation change?
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item For large (and also for very small) $x_1$, the model underestimates the biomass: the residuals $y - \yh$ are positive at both ends and negative in the middle, i.e., the point cloud is bent upwards (convex).
+  \item Transforming the feature helps, e.g., use $x_1^2$ instead of $x_1$. The point cloud of $(x_1^2, x_2)$ is much closer to a straight line (see plot), and the training MSE drops from \Sexpr{fmt(mse(fit_lin))} to \Sexpr{fmt(mse(fit_sq))}.
+  \item The coefficient is still estimated by least squares, only with $x_1^2$ in place of $x_1$. Its interpretation changes: it is the expected change in biomass per unit increase in $x_1^2$ (not in $x_1$).
+\end{itemize}
+}
+\fi
+
+<<uc-reg-trafo, include = show_solution, fig.height = 3, fig.width = 8, out.width = "85%">>=
+p_sq = p_point +
+  geom_smooth(method = "lm", formula = y ~ I(x^2), se = FALSE, col = "black") +
+  ggtitle(expression("feature" ~ x[1]^2 * ", original scale"))
+p_trafo = ggplot(data = dt, aes(x = x1^2, y = x2)) +
+  geom_point(col = "darkgray", alpha = 0.3) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, col = "black") +
+  labs(x = expression(x[1]^2), y = expression(x[2])) +
+  theme_bw() +
+  ggtitle("transformed scale")
+p_sq + p_trafo
+@
+
+\item Your colleague colors the archive trees by species:
+
+<<uc-reg-species>>=
+p_species = ggplot(data = dt, aes(x = x1, y = x2, col = class)) +
+  geom_point(alpha = 0.4) +
+  scale_color_manual("species", values = species_colors, labels = species_labels) +
+  labs(x = expression(x[1]), y = expression(x[2])) +
+  theme_bw()
+p_species
+@
+
+\begin{enumerate}[i)]
+  \item Describe what you see.
+  \item The table compares the training MSE of four linear models (\texttt{species} coded as 0/1).
+    Why does the transformation $x_1^2$ from b) help, although the relationship within each species looks linear?
+    Why does model (3) help much less than model (4)?
+
+    \begin{center}
+    \begin{tabular}{llr}
+      \hline
+      model & features & training MSE \\
+      \hline
+      (1) linear & $x_1$ & \Sexpr{fmt(mse(fit_lin))} \\
+      (2) transformed & $x_1^2$ & \Sexpr{fmt(mse(fit_sq))} \\
+      (3) parallel lines & $x_1$, \texttt{species} & \Sexpr{fmt(mse(fit_shift))} \\
+      (4) one line per species & $x_1$, \texttt{species}, $x_1 \cdot \texttt{species}$ & \Sexpr{fmt(mse(fit_inter))} \\
+      \hline
+    \end{tabular}
+    \end{center}
+  \item Which model would you hand over to the agency? Is comparing training MSEs a fair way to decide?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item Beeches have a smaller DBH and less biomass than oaks. Within each species, biomass grows roughly linearly with DBH, but with different slopes: about \Sexpr{fmt(slopes_species[["beech"]])} t per m for beeches and \Sexpr{fmt(slopes_species[["oak"]])} t per m for oaks (see plot).
+  \item In the pooled data, the left part of the point cloud is the flat beech cloud and the right part is the steep oak cloud, so the pooled cloud bends upwards. The feature $x_1^2$ imitates this bend.
+    The misfit in b) is therefore mainly caused by a \textit{missing feature} (species), not by a nonlinear relationship within a species.
+  \item Model (3) shifts the line for oaks up or down, but forces the same slope for both species. Since the slopes differ strongly, we need the product feature $x_1 \cdot \texttt{species}$ (an \textit{interaction}), which gives each species its own line, as in model (4).
+  \item Model (4) fits best and is easy to interpret (one slope per species); species is cheap to record in the field.
+    In general, comparing training MSEs is not fair: more flexible models always reach a lower training MSE, so we should compare test errors (Chapter 4).
+    Here, model (4) has only 4 parameters for \Sexpr{nrow(dt)} trees, so overfitting plays no role.
+    For trees whose species is unknown, we would first have to predict the species.
+\end{itemize}
+}
+\fi
+
+<<uc-reg-species-sol, include = show_solution>>=
+p_species +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE)
+@
+
+\item The agency can afford to fell only 30 trees in a new district.
+To see what to expect, we draw 30 archive trees at random as training set, use the remaining trees as test set, fit polynomial regression models of degree $d = 1, \dots, 8$ in $x_1$, and repeat this 50 times.
+The figure shows the median training and test MSE over the 50 repetitions.
+
+<<uc-reg-degree, fig.height = 3.5>>=
+set.seed(1)
+degrees = 1:8
+res_degree = rbindlist(lapply(1:50, function(r) {
+  idx_train = sample(nrow(dt), 30)
+  dt_train = dt[idx_train]
+  dt_test = dt[-idx_train]
+  rbindlist(lapply(degrees, function(d) {
+    fit = lm(x2 ~ poly(x1, d, raw = TRUE), data = dt_train)
+    data.table(
+      degree = d,
+      train = mean(residuals(fit)^2),
+      test = mean((dt_test$x2 - predict(fit, dt_test))^2)
+    )
+  }))
+}))
+mse_degree = res_degree[, .(train = median(train), test = median(test)), by = degree]
+plot_degree = melt(mse_degree, id.vars = "degree", variable.name = "curve", value.name = "mse")
+plot_degree[, curve := factor(curve, levels = c("train", "test"), labels = c("A", "B"))]
+ggplot(plot_degree, aes(x = degree, y = mse, col = curve)) +
+  geom_line() +
+  geom_point() +
+  scale_y_log10() +
+  scale_x_continuous(breaks = degrees) +
+  scale_color_manual(values = c("A" = "#F8766D", "B" = "#00BFC4")) +
+  labs(x = "degree d", y = "median MSE (log scale)") +
+  theme_bw()
+best_degree = mse_degree[which.min(test), degree]
+@
+
+\begin{enumerate}[i)]
+  \item Which curve (A or B) shows the training MSE, which the test MSE? Explain both shapes.
+  \item Which degree would you recommend?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item A is the training MSE: it decreases with $d$, since a polynomial of higher degree contains all polynomials of lower degree and can therefore always fit the 30 training trees at least as well.
+  \item B is the test MSE and is U-shaped: $d = 1$ underfits (it misses the bend), while for $d \geq 6$ the polynomial wiggles between the few training points and explodes at the edges of the data, where training points are sparse (overfitting).
+  \item The test MSE is smallest for $d = \Sexpr{best_degree}$ (\Sexpr{fmt(mse_degree[degree == best_degree, test])}), so we recommend $d = \Sexpr{best_degree}$; for similar test errors, prefer the simpler model.
+    Repeatedly splitting into training and test set like this is itself a resampling method (subsampling).
+\end{itemize}
+}
+\fi
+
+<<uc-reg-extrapolation-fit, include = FALSE>>=
+x1_giant = 7.5
+fit_poly8 = lm(x2 ~ poly(x1, 8, raw = TRUE), data = dt)
+pred_giant = c(
+  lin = predict(fit_lin, data.frame(x1 = x1_giant))[[1]],
+  poly8 = predict(fit_poly8, data.frame(x1 = x1_giant))[[1]],
+  oak = predict(fit_inter, data.frame(x1 = x1_giant, class = factor(1, levels = c(0, 1))))[[1]]
+)
+@
+
+\item The agency also wants a prediction for a giant oak with a DBH of \Sexpr{x1_giant} m (largest DBH in the archive: \Sexpr{fmt(max(dt$x1))} m).
+Fitted to all archive trees, a linear model predicts $\Sexpr{fmt(pred_giant[["lin"]])}$ t and a polynomial of degree 8 predicts $\Sexpr{fmt(pred_giant[["poly8"]])}$ t.
+Explain the difference. Which prediction would you trust?
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item Outside the range of the data, the polynomial of degree 8 is dominated by its highest-order terms, whose coefficients were only fitted to make the curve pass close to the data. It diverges quickly and here even predicts a negative biomass, which is impossible (see plot).
+  \item The linear model continues the trend of the data in a straight line. This is plausible, but no data supports it either: e.g., model (4) from c) predicts \Sexpr{fmt(pred_giant[["oak"]])} t for an oak with this DBH.
+  \item Neither prediction should be trusted far outside the data. We should tell the agency and, ideally, collect data on large trees.
+\end{itemize}
+}
+\fi
+
+<<uc-reg-extrapolation-sol, include = show_solution, fig.height = 3.5>>=
+grid_x1 = data.table(x1 = seq(min(dt$x1), x1_giant, length.out = 300))
+grid_x1[, `:=`(linear = predict(fit_lin, grid_x1), `degree 8` = predict(fit_poly8, grid_x1))]
+p_point +
+  geom_line(
+    data = melt(grid_x1, id.vars = "x1", variable.name = "model", value.name = "x2"),
+    aes(x = x1, y = x2, col = model)
+  ) +
+  geom_vline(xintercept = max(dt$x1), linetype = "dashed") +
+  coord_cartesian(ylim = c(-5, 12))
+@
+
+<<uc-reg-outliers, include = FALSE>>=
+# 30 trees from a new district; three biomass values entered in units of 100 kg (10 times too large)
+set.seed(7)
+idx_new = sample(nrow(dt), 30)
+dt_new = copy(dt[idx_new])
+dt_test_new = dt[-idx_new]
+idx_typo = order(dt_new$x1)[c(3, 6, 9)]
+dt_new[idx_typo, x2 := 10 * x2]
+fit_l2 = lm(x2 ~ x1, data = dt_new)
+fit_l1 = rq(x2 ~ x1, tau = 0.5, data = dt_new)
+fit_clean = lm(x2 ~ x1, data = dt[idx_new])
+pred_test = list(
+  line_1 = predict(fit_l1, dt_test_new),
+  line_2 = predict(fit_l2, dt_test_new),
+  featureless = rep(mean(dt_new$x2), nrow(dt_test_new))
+)
+perf_test = rbindlist(lapply(pred_test, function(pred) {
+  data.table(mse = mean((dt_test_new$x2 - pred)^2), mae = mean(abs(dt_test_new$x2 - pred)))
+}), idcol = "model")
+r2_test = 1 - perf_test[model != "featureless", mse] / perf_test[model == "featureless", mse]
+@
+
+\item \textbf{Bonus:} In the 30 felled trees, three biomass values were entered in units of 100 kg instead of t (i.e., 10 times too large).
+The figure shows two straight lines fitted to these trees: one minimizes the L2 (squared) loss, the other the L1 (absolute) loss.
+
+<<uc-reg-outliers-plot>>=
+lines_new = data.table(
+  line = c("line 1", "line 2"),
+  intercept = c(coef(fit_l1)[[1]], coef(fit_l2)[[1]]),
+  slope = c(coef(fit_l1)[[2]], coef(fit_l2)[[2]])
+)
+ggplot(data = dt_new, aes(x = x1, y = x2)) +
+  geom_point() +
+  geom_abline(data = lines_new, aes(intercept = intercept, slope = slope, col = line)) +
+  labs(x = expression(x[1]), y = expression(x[2]), col = NULL) +
+  theme_bw()
+@
+
+\begin{enumerate}[i)]
+  \item Which line is which? Why?
+  \item The table shows the performance on the correctly entered test trees (all other archive trees), including a featureless model that always predicts the mean training biomass.
+    Compute the generalized $R^2$ (with the featureless model as baseline, based on the MSE) of both lines.
+
+    \begin{center}
+    \begin{tabular}{lrr}
+      \hline
+      model & test MSE & test MAE \\
+      \hline
+      line 1 & \Sexpr{fmt(perf_test[model == "line_1", mse])} & \Sexpr{fmt(perf_test[model == "line_1", mae])} \\
+      line 2 & \Sexpr{fmt(perf_test[model == "line_2", mse])} & \Sexpr{fmt(perf_test[model == "line_2", mae])} \\
+      featureless & \Sexpr{fmt(perf_test[model == "featureless", mse])} & \Sexpr{fmt(perf_test[model == "featureless", mae])} \\
+      \hline
+    \end{tabular}
+    \end{center}
+  \item Explain the RMSE of the better line to the agency in one sentence.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item Line 2 minimizes the L2 loss: squared residuals give the three wrongly entered trees a huge weight, so the line is pulled towards them (slope \Sexpr{fmt(coef(fit_l2)[[2]])}, compared to \Sexpr{fmt(coef(fit_clean)[[2]])} on the correctly entered data).
+    Line 1 minimizes the L1 loss: absolute residuals grow only linearly, so the line is robust and stays close to the bulk of the data (slope \Sexpr{fmt(coef(fit_l1)[[2]])}).
+  \item Generalized $R^2 = 1 - \text{MSE}_{\text{model}} / \text{MSE}_{\text{featureless}}$:
+    line 1: $1 - \Sexpr{fmt(perf_test[model == "line_1", mse])} / \Sexpr{fmt(perf_test[model == "featureless", mse])} = \Sexpr{fmt(r2_test[1])}$,
+    line 2: $1 - \Sexpr{fmt(perf_test[model == "line_2", mse])} / \Sexpr{fmt(perf_test[model == "featureless", mse])} = \Sexpr{fmt(r2_test[2])}$.
+  \item RMSE of line 1: $\sqrt{\Sexpr{fmt(perf_test[model == "line_1", mse])}} \approx \Sexpr{fmt(sqrt(perf_test[model == "line_1", mse]))}$ t, i.e., ``our biomass predictions are typically off by about \Sexpr{fmt(sqrt(perf_test[model == "line_1", mse]), 1)} t per tree''.
+    Even better than a robust loss: find and correct the wrongly entered values.
+\end{itemize}
+}
+\fi
+
+\end{enumerate}
