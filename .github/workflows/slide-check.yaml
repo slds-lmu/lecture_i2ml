@@ -14,10 +14,16 @@
 # and direct commits land on the default branch without a PR; the push
 # trigger checks them too.
 #
-# Job slide-check (read-only token, in the slds-yolobox container). Each
-# check records its result and the job goes on, so one failure does not hide
-# the others and the status page is written either way; the last step fails
-# the job if any check failed:
+# Job slide-check (read-only token; TeX runs in the slds-yolobox container).
+# The image (texlive-full, ~6 GB compressed) does not fit on the smaller
+# runner GitHub gives private repositories (lecture_optimization: "no space
+# left on device" while pulling it as a job container). So the job runs on the
+# plain runner: it first deletes preinstalled toolchains it never uses, then
+# pulls the image and starts it, and the build steps run their commands inside
+# it through the `intex` wrapper (docker exec, same paths as on the runner).
+# Each check records its result and the job goes on, so one failure does not
+# hide the others and the status page is written either way; the last step
+# fails the job if any check failed:
 #   1. `slidemk` from the lecture root: every canonical deck plus every
 #      chapter-literature PDF. Make runs with -k so one broken deck does not
 #      hide the others.
@@ -93,24 +99,55 @@ jobs:
     # Build job: read-only token (checkout of the lecture only).
     permissions:
       contents: read
-    container:
-      # slds-yolobox: Ubuntu 24.04 + texlive-full, latexmk, biber, qpdf, make,
-      # Python 3. Pinned by digest so weekly image rebuilds cannot change
-      # slide output silently; bump tag and digest together.
-      image: ghcr.io/slds-lmu/slds-yolobox:2026-10-25@sha256:7d0cd69246d6e7524bd14487dfce491fd88e304d69ab582763eb7ea990183401
-      # The image defaults to uid 1000 (`yolo`); the runner-mounted workspace
-      # is owned by another uid. Root avoids permission errors on checkout
-      # and build/.
-      options: --user root
     defaults:
       run:
         # bash -eo pipefail: the deck step pipes slidemk through tee.
         shell: bash
     env:
+      # slds-yolobox: Ubuntu 24.04 + texlive-full, latexmk, biber, qpdf, make,
+      # Python 3. Public on ghcr.io (no login needed). Pinned by digest so
+      # weekly image rebuilds cannot change slide output silently; bump tag
+      # and digest together.
+      IMAGE: ghcr.io/slds-lmu/slds-yolobox:2026-10-25@sha256:7d0cd69246d6e7524bd14487dfce491fd88e304d69ab582763eb7ea990183401
       # Deploy runs build every chapter bundle too (they become release
       # assets); same condition as the deploy job below.
       DEPLOY_RUN: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
     steps:
+      # The unpacked image needs more disk than a private repository's runner
+      # has free. The runner image ships SDKs this job never uses (.NET,
+      # Android, Haskell, CodeQL, Swift: about 25 GB); delete them before the
+      # pull. df shows the effect in the log.
+      - name: Free disk space for the TeX Live image
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          docker image prune --all --force > /dev/null
+          df -h /
+
+      # Start the image once and keep it running (`tail -f /dev/null` replaces
+      # any entrypoint, as for a job container). The workspace is mounted at
+      # the same path, so paths and the working directory mean the same inside
+      # and outside. Root: the image defaults to uid 1000 (`yolo`), the
+      # workspace belongs to the runner's uid; root avoids permission errors on
+      # build/. `intex <command>` (on PATH for the later steps) runs a command
+      # in the container in the current directory; MAKEFLAGS is passed through
+      # when a step sets it.
+      - name: Start the TeX Live container
+        run: |
+          docker pull --quiet "$IMAGE"
+          docker run --detach --name tex --user root --entrypoint tail \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" "$IMAGE" -f /dev/null
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/intex" <<'EOF'
+          #!/usr/bin/env bash
+          exec docker exec --workdir "$PWD" --env MAKEFLAGS tex "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/intex"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          intex() { "$RUNNER_TEMP/bin/intex" "$@"; }
+          intex sh -c 'pdflatex --version | head -n 1'
+
       # slidemk finds the lecture root by walking up to the nearest .git, so
       # the lecture must be its own checkout, not the workspace root. The job
       # never pushes: no credentials left in .git.
@@ -145,7 +182,7 @@ jobs:
         # status page (make's "*** [...] Error" lines name failed PDFs).
         env:
           MAKEFLAGS: -k
-        run: ../lecture_service/bin/slidemk 2>&1 | tee ../decks.log
+        run: intex ../lecture_service/bin/slidemk 2>&1 | tee ../decks.log
 
       - name: Check for skipped decks
         id: skipped
@@ -154,7 +191,7 @@ jobs:
         # deck, folder without the NN- prefix) fails the run instead of
         # disappearing silently.
         working-directory: lecture
-        run: ../lecture_service/bin/slidemk-skipped-decks.py --lecture . --strict
+        run: intex ../lecture_service/bin/slidemk-skipped-decks.py --lecture . --strict
 
       - name: Build bundles
         id: bundles
@@ -165,7 +202,7 @@ jobs:
           # bundler's spec list, `<name>:<output>`); deploy runs add one bundle
           # per chapter. A bundle needing a broken deck fails; the others build.
           status=0
-          if ! specs="$(../lecture_service/bin/slidemk-bundle.py --lecture . --service-root ../lecture_service --print-release-bundle-specs)"; then
+          if ! specs="$(intex ../lecture_service/bin/slidemk-bundle.py --lecture . --service-root ../lecture_service --print-release-bundle-specs)"; then
             echo "::error::slides.toml could not be read; building the implicit bundles only"
             specs="all:all"
             status=1
@@ -182,7 +219,7 @@ jobs:
           failed=()
           for b in "${bundles[@]}"; do
             echo "::group::bundle $b"
-            ../lecture_service/bin/slidemk --bundle "$b" || failed+=("$b")
+            intex ../lecture_service/bin/slidemk --bundle "$b" || failed+=("$b")
             echo "::endgroup::"
           done
           if [ "${#failed[@]}" -gt 0 ]; then
@@ -199,7 +236,7 @@ jobs:
         run: |
           bundles=""
           [ -f ../bundles.txt ] && bundles="$(cat ../bundles.txt)"
-          ../lecture_service/bin/slidemk-status-page.py --lecture . --out ../publish \
+          intex ../lecture_service/bin/slidemk-status-page.py --lecture . --out ../publish \
             --make-log ../decks.log --bundles "$bundles" \
             --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
