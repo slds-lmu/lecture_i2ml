@@ -1,5 +1,8 @@
 ## Slides folder
 
-All relevant information for contributions is collected in the [Teaching DevOps Wiki](https://github.com/slds-lmu/lecture_service/wiki), specifically the [page on slides](https://github.com/slds-lmu/lecture_service/wiki/Slides).
+One deck per file, `<NN>-<chapter>/<NN>-<topic>.tex`, built with `slidemk` from
+[`lecture_service_2`](https://github.com/slds-lmu/lecture_service_2); each chapter folder has a `chapter.tex`
+with the chapter title. How to write and build decks: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Any questions you may have that are not answered by this wiki can be asked in the relevant [SLDS Mattermost channel](https://lmmisld-lmu-stats-slds.srv.mwn.de/slds/channels/teaching-devops). Please ask your question there such that missing information can be added to the wiki.
+Any questions can be asked in the relevant
+[SLDS Mattermost channel](https://lmmisld-lmu-stats-slds.srv.mwn.de/slds/channels/teaching-devops).
