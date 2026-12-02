@@ -1,0 +1,141 @@
+% Exercise: k-nearest neighbors (Ch. 5): feature scaling, extrapolation of k-NN regression.
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-knn-table, include = FALSE>>=
+x_star = c(x1 = 4.20, x2 = 2.40)
+trees_nn = data.table(
+  tree = paste0("T", 1:6),
+  x1 = c(4.30, 4.08, 4.21, 4.19, 4.25, 4.60),
+  x2 = c(2.45, 2.52, 2.20, 2.62, 2.10, 2.50),
+  species = c("oak", "oak", "beech", "beech", "beech", "oak")
+)
+trees_nn[, `:=`(
+  dist_m = sqrt((x1 - x_star[["x1"]])^2 + (x2 - x_star[["x2"]])^2),
+  dist_cm = sqrt((100 * (x1 - x_star[["x1"]]))^2 + (x2 - x_star[["x2"]])^2)
+)]
+# Majority vote among the k nearest trees for a given distance column
+knn_vote = function(dist_col, k) {
+  votes = trees_nn[order(get(dist_col))][seq_len(k), species]
+  names(which.max(table(votes)))
+}
+nearest = function(dist_col, k) paste(trees_nn[order(get(dist_col))][seq_len(k), tree], collapse = ", ")
+@
+
+$k$-NN needs no model fitting: it predicts for a new tree by looking at the $k$ most similar labeled trees.
+
+\begin{enumerate}[a)]
+
+\item The table lists six labeled archive trees close to an unlabeled tree $\xv_\ast = (\Sexpr{fmt(x_star[["x1"]])}, \Sexpr{fmt(x_star[["x2"]])})^T$, together with their Euclidean distance to $\xv_\ast$,
+$$d(\xv, \xv_\ast) = \sqrt{(x_1 - x_{\ast, 1})^2 + (x_2 - x_{\ast, 2})^2}$$
+once with DBH stored in m and once with DBH stored in cm.
+
+\begin{minipage}{0.55\textwidth}
+\begin{center}
+\begin{tabular}{lrrlrr}
+  \hline
+  & & & & \multicolumn{2}{c}{$d(\xv, \xv_\ast)$, DBH in} \\
+  tree & $x_1$ (m) & $x_2$ (t) & species & m & cm \\
+  \hline
+<<uc-knn-table-rows, results = "asis">>=
+cat(trees_nn[, sprintf(
+  "%s & %s & %s & %s & %s & %s \\\\", tree, fmt(x1), fmt(x2), species, fmt(dist_m, 3), fmt(dist_cm, 3)
+)], sep = "\n")
+@
+  \hline
+\end{tabular}
+\end{center}
+\end{minipage}
+\hfill
+\begin{minipage}{0.4\textwidth}
+<<uc-knn-table-plot, fig.width = 4.2, fig.height = 3, out.width = "100%">>=
+ggplot(data = trees_nn, aes(x = x1, y = x2)) +
+  geom_point(aes(col = species), size = 2.5) +
+  geom_text(aes(label = tree), nudge_y = 0.04, size = 3.5) +
+  annotate("point", x = x_star[["x1"]], y = x_star[["x2"]], shape = 4, size = 3, stroke = 1.2) +
+  annotate("text", x = x_star[["x1"]], y = x_star[["x2"]] + 0.04, label = "x[symbol('*')]", parse = TRUE) +
+  scale_color_manual(values = c(beech = species_colors[["0"]], oak = species_colors[["1"]])) +
+  coord_equal() +
+  labs(x = expression(x[1]), y = expression(x[2])) +
+  theme_bw()
+@
+\end{minipage}
+
+\begin{enumerate}[i)]
+  \item Classify $\xv_\ast$ with $k$-NN for $k = 3$, once with DBH in m and once with DBH in cm. Why does the prediction change? What should you do before applying $k$-NN?
+  \item Would storing DBH in cm change the predictions of a logistic regression model?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item[i)] Predictions for $k = 3$:
+    \begin{itemize}
+      \item DBH in m: nearest trees \Sexpr{nearest("dist_m", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_m", 3)}''.
+      \item DBH in cm: nearest trees \Sexpr{nearest("dist_cm", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_cm", 3)}''.
+      \item Why: DBH differences are now measured in units of 1 cm and completely dominate the biomass differences (at most 0.3 t), so the biomass is practically ignored.
+      \item Before $k$-NN: bring the features to a comparable scale, e.g., standardize them (subtract the mean, divide by the standard deviation); mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).
+    \end{itemize}
+  \item[ii)] No: if $x_1$ is multiplied by 100, the estimate $\hat\theta_1$ is simply divided by 100, and all predictions stay the same.
+\end{itemize}
+}
+\fi
+
+<<uc-knn-regression, include = FALSE>>=
+trees_reg = data.table(
+  x1 = c(1.0, 2.0, 2.5, 3.0, 3.5, 4.5, 5.5, 6.0),
+  x2 = c(0.4, 1.0, 1.3, 1.8, 2.0, 4.0, 6.2, 7.1)
+)
+knn_reg = function(x1_new, k = 3) mean(trees_reg[order(abs(x1 - x1_new))][seq_len(k), x2])
+x1_giant = 9
+pred_knn = knn_reg(x1_giant)
+# Linear model and polynomial of degree 4 on all archive trees, evaluated with coefficients rounded to 2 decimals
+coef_lin_all = round(coef(lm(x2 ~ x1, data = dt)), 2)
+coef_poly4_all = round(coef(lm(x2 ~ poly(x1, 4, raw = TRUE), data = dt)), 2)
+eval_poly_all = function(coefs, x) sum(coefs * x^(seq_along(coefs) - 1))
+pred_extra = c(lin = eval_poly_all(coef_lin_all, x1_giant), poly4 = eval_poly_all(coef_poly4_all, x1_giant))
+@
+
+\item $k$-NN also works for regression: it predicts the mean target of the $k$ nearest neighbors. The table lists eight archive trees.
+
+\begin{center}
+\begin{tabular}{l*{8}{r}}
+  \hline
+  DBH $x_1$ (m) & \Sexpr{paste(fmt(trees_reg$x1, 1), collapse = " & ")} \\
+  biomass $x_2$ (t) & \Sexpr{paste(fmt(trees_reg$x2, 1), collapse = " & ")} \\
+  \hline
+\end{tabular}
+\end{center}
+
+\begin{enumerate}[i)]
+  \item Predict the biomass of a giant tree with a DBH of \Sexpr{x1_giant} m with $k = 3$. What would $k$-NN predict for a DBH of 20 m?
+  \item For a DBH of \Sexpr{x1_giant} m, a linear model fitted to all archive trees predicts $\Sexpr{fmt(pred_extra[["lin"]])}$ t, and a polynomial of degree 4 predicts $\Sexpr{fmt(pred_extra[["poly4"]])}$ t.
+    What does $k$-NN do outside the range of the training data? Compare.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item[i)] DBH \Sexpr{x1_giant} m: nearest trees have DBH 6.0, 5.5 and 4.5 m $\Rightarrow$ $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn)}$ t.
+    \begin{itemize}
+      \item DBH 20 m: same neighbors $\Rightarrow$ again \Sexpr{fmt(pred_knn)} t (in fact, for every DBH from 4.75 m on, see plot).
+    \end{itemize}
+  \item[ii)] $k$-NN cannot extrapolate: beyond the data, it predicts a constant and never leaves the range of the observed targets.
+    \begin{itemize}
+      \item Safe: no impossible predictions like the negative biomass of the polynomial.
+      \item But biased if biomass keeps growing with DBH, as the linear model assumes.
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+<<uc-knn-regression-sol, include = show_solution, fig.height = 3>>=
+grid_knn = data.table(x1 = seq(0.5, 10, by = 0.005))
+grid_knn[, x2 := sapply(x1, knn_reg)]
+ggplot(data = trees_reg, aes(x = x1, y = x2)) +
+  geom_step(data = grid_knn, col = "#35B779") +
+  geom_point(size = 2) +
+  labs(x = expression(x[1]), y = expression(x[2]), title = "k-NN regression with k = 3") +
+  theme_bw()
+@
+
+\end{enumerate}

@@ -1,0 +1,69 @@
+% Shared setup for the use-case sheet (ic_use_case.Rnw, ic_sol_use_case.Rnw):
+% libraries, knitr options, simulated tree data and the story intro.
+% Always include this child before any of the exercise children ex_use_case_*.Rnw.
+
+<<uc-setup, include = FALSE>>=
+library(data.table)
+library(ggplot2)
+library(patchwork)
+library(mvtnorm)
+library(mlr3verse)
+library(quantreg)
+if (FALSE) pak::pak("slds-lmu/vistool")
+library(vistool)
+lgr::get_logger("mlr3")$set_threshold("warn")
+options(warn = -1)
+knitr::opts_chunk$set(
+  out.width = "50%",
+  fig.width = 6,
+  fig.height = 4,
+  fig.align = "center",
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+@
+
+<<uc-data, include = FALSE>>=
+# Simulate data as a mixture of two Gaussians (class 0 = beech, class 1 = oak)
+set.seed(42)
+n_points = 1000
+share_c0 = 0.4
+class_0 = rmvnorm(
+  n_points * share_c0,
+  mean = c(3, 1.5),
+  sigma = matrix(c(1, 0.55, 0.55, 0.4), ncol = 2)
+)
+class_1 = rmvnorm(
+  n_points * (1 - share_c0),
+  mean = c(5, 4.8),
+  sigma = matrix(c(0.3, 0.6, 0.6, 1.5), ncol = 2)
+)
+dt = data.table(
+  cbind(
+    rbind(class_0, class_1),
+    c(rep(0, n_points * share_c0), rep(1, n_points * (1 - share_c0)))
+  )
+)
+colnames(dt) = c("x1", "x2", "class")
+dt[, class := as.factor(class)]
+# Trim a few more extreme points
+for (i in c(0, 1)) {
+  qx = quantile(dt[class == i, x1], c(0.01, 0.99), na.rm = TRUE)
+  dt = dt[!(class == i & (x1 < qx[1] | x1 > qx[2]))]
+}
+
+# Shared helpers for all exercises
+species_labels = c("0" = "beech", "1" = "oak")
+species_colors = c("0" = "#440154", "1" = "#35B779")
+fmt = function(x, digits = 2) formatC(x, format = "f", digits = digits)
+fmt_signed = function(x, digits = 2) paste(if (x < 0) "-" else "+", fmt(abs(x), digits))
+task = TaskClassif$new(id = "trees", backend = dt, target = "class", positive = "1")
+vis_theme = vistool_theme(palette = "viridis", theme = "bw", alpha = 0.3, legend_position = "right")
+@
+
+A state forest agency asks you for help with its forest inventory.
+Its research archive contains \Sexpr{nrow(dt)} trees for which the trunk diameter at breast height (\texttt{DBH}), the above-ground \texttt{biomass} and the \texttt{species} were recorded.
+Throughout this sheet, $x_1$ is \texttt{DBH} in m, $x_2$ is \texttt{biomass} in t and $y$ is the \texttt{species} (0 = ``beech'', 1 = ``oak'').
+Along the way, you will have to make decisions for the agency and justify them.
+

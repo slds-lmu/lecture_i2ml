@@ -1,0 +1,124 @@
+% Exercise: choosing k for k-NN (Ch. 4 evaluation with k-NN from Ch. 5).
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-eval-fit, include = FALSE>>=
+# k-NN with plain majority vote (rectangular kernel) on standardized features
+knn_k = c(1, 15, 200)
+learners_knn = lapply(knn_k, function(k) {
+  lrn("classif.kknn", id = paste0("k = ", k), k = k, kernel = "rectangular", scale = TRUE, predict_type = "prob")
+})
+names(learners_knn) = sapply(learners_knn, function(learner) learner$id)
+
+# Test predictions for the ROC curves: pooled predictions of a 10-fold CV, so every tree is predicted
+# by a model that was not trained on it
+set.seed(1)
+cv10 = rsmp("cv", folds = 10)$instantiate(task)
+pred_test = lapply(learners_knn, function(learner) resample(task, learner, cv10)$prediction())
+auc_test = sapply(pred_test, function(pred) pred$score(msr("classif.auc"))[[1]])
+
+# ROC points: one point per distinct predicted probability
+roc_points = function(pred) {
+  prob = pred$prob[, "1"]
+  is_pos = pred$truth == "1"
+  thresholds = c(Inf, sort(unique(prob), decreasing = TRUE))
+  rbindlist(lapply(thresholds, function(threshold) {
+    data.table(fpr = mean(prob[!is_pos] >= threshold), tpr = mean(prob[is_pos] >= threshold))
+  }))
+}
+roc_all = rbindlist(lapply(pred_test, roc_points), idcol = "model")
+roc_all[, model := factor(model, levels = names(learners_knn))]
+roc_k1 = roc_points(pred_test[["k = 1"]])[2]
+n_scores = sapply(pred_test, function(pred) length(unique(pred$prob[, "1"])))
+@
+
+The agency wants to restore the lost species labels with $k$-NN and asks you which $k$ to use.
+
+\begin{enumerate}[a)]
+
+\item We fit $k$-NN (standardized features, majority vote) with $k \in \{1, 15, 200\}$ to all \Sexpr{task$nrow} labeled trees.
+The figure shows the decision regions of the three models A, B and C, zoomed into the region where the two species overlap.
+Which $k$ belongs to which model? Justify your answer.
+
+<<uc-eval-knn-plot, fig.width = 12, fig.height = 4.2, out.width = "100%">>=
+panels_knn = c(A = "k = 15", B = "k = 1", C = "k = 200")
+plots_knn = lapply(names(panels_knn), function(panel) {
+  vis = as_visualizer(
+    task,
+    learner = learners_knn[[panels_knn[[panel]]]]$clone(),
+    x1_limits = c(2.5, 6),
+    x2_limits = c(1, 4),
+    n_points = 200L
+  )
+  vis$set_theme(vis_theme)
+  vis$add_boundary(alpha = 1)
+  vis$add_training_data(alpha = 0.8)
+  vis$plot() +
+    coord_cartesian(xlim = c(2.5, 6), ylim = c(1, 4), expand = FALSE) +
+    scale_fill_viridis_c(limits = c(0, 1)) +
+    labs(title = paste("model", panel), fill = "probability for 1 ('oak')")
+})
+Reduce(`+`, plots_knn) + plot_layout(guides = "collect")
+@
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item B: $k = 1$. Every single tree decides the prediction in its neighborhood:
+    \begin{itemize}
+      \item small islands around trees that lie in the region of the other species,
+      \item very ragged boundary (overfitting).
+    \end{itemize}
+  \item C: $k = 200$. Averaging over a fifth of all trees gives the smoothest boundary, which ignores local structure (risk of underfitting).
+  \item A: $k = 15$, in between.
+\end{itemize}
+}
+\fi
+
+\item The figure shows ROC curves on test data for the three $k$-NN models from a).
+
+<<uc-eval-roc, fig.height = 4, fig.width = 10, out.width = "90%">>=
+p_roc = ggplot(data = roc_all, aes(x = fpr, y = tpr, col = model)) +
+  geom_abline(linetype = "dashed", col = "gray") +
+  geom_path() +
+  geom_point(size = 1) +
+  labs(x = "FPR", y = "TPR", col = NULL) +
+  theme_bw()
+p_roc_full = p_roc +
+  annotate("rect", xmin = 0, xmax = 0.2, ymin = 0.8, ymax = 1, fill = NA, col = "black", linetype = "dotted") +
+  coord_equal() +
+  ggtitle("ROC curves")
+p_roc_zoom = p_roc +
+  coord_equal(xlim = c(0, 0.2), ylim = c(0.8, 1)) +
+  ggtitle("zoomed into the dotted rectangle")
+p_roc_full + p_roc_zoom + plot_layout(guides = "collect")
+@
+
+\begin{enumerate}[i)]
+  \item Why does the ROC curve for $k = 1$ consist of only two straight segments? What does its kink correspond to?
+  \item At most how many points (besides $(0, 0)$ and $(1, 1)$) can the ROC curve of a $k$-NN classifier with $k = 5$ have? And with a general $k$?
+  \item The AUCs are \Sexpr{fmt(auc_test[["k = 1"]], 3)} ($k = 1$), \Sexpr{fmt(auc_test[["k = 15"]], 3)} ($k = 15$) and \Sexpr{fmt(auc_test[["k = 200"]], 3)} ($k = 200$). Which $k$ would you choose for the agency? Justify your choice.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item[i)] With $k = 1$, the predicted probability for ``oak'' is the label of the nearest neighbor, i.e., only 0 or 1.
+    \begin{itemize}
+      \item Every threshold in $(0, 1]$ gives the same hard labels, so there is only one point besides $(0, 0)$ and $(1, 1)$: the (FPR, TPR) of the hard predictions, here (\Sexpr{fmt(roc_k1$fpr, 3)}, \Sexpr{fmt(roc_k1$tpr, 3)}).
+      \item The AUC of such a curve is $(1 + \text{TPR} - \text{FPR}) / 2$.
+    \end{itemize}
+  \item[ii)] $k = 5$: the predicted probabilities lie in $\{0, 0.2, 0.4, 0.6, 0.8, 1\}$.
+    \begin{itemize}
+      \item Each of the at most 6 distinct values is one threshold $\Rightarrow$ at most 5 points besides $(0, 0)$ and $(1, 1)$.
+      \item General $k$: at most $k$ such points (here: $k = 15$ has \Sexpr{n_scores[["k = 15"]] - 1}, $k = 200$ has \Sexpr{n_scores[["k = 200"]] - 1} points).
+    \end{itemize}
+  \item[iii)] $k = 15$:
+    \begin{itemize}
+      \item $k = 1$ is clearly worse: with only one threshold, it cannot rank the trees by how likely they are oaks, and it overfits (see a)).
+      \item $k = 15$ and $k = 200$ have almost the same AUC, with a slight advantage for $k = 15$; $k = 200$ smooths away local structure near the boundary (risk of underfitting).
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+\end{enumerate}

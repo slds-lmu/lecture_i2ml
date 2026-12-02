@@ -1,0 +1,158 @@
+% Exercise: recovering lost species labels (Ch. 3 classification).
+% Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
+
+<<uc-cls-logreg-fit, include = FALSE>>=
+learner_logreg = lrn("classif.log_reg", predict_type = "prob")
+learner_logreg$train(task)
+theta_hat = coef(learner_logreg$model)
+# Decision boundary x2 = intercept + slope * x1 (used to find the highlighted trees)
+slope = -theta_hat[["x1"]] / theta_hat[["x2"]]
+intercept = -theta_hat[["(Intercept)"]] / theta_hat[["x2"]]
+# Two misclassified trees: a beech just above the boundary, an oak far below it
+miscl_0 = dt[class == 0 & (x2 > intercept + slope * x1)]
+miscl_1 = dt[class == 1 & (x2 < intercept + slope * x1)]
+hlight = rbind(miscl_0[which.min(x2)], miscl_1[which.min(x2)])
+# Pass features only: with the target column included, predict_newdata() can mislabel the probability columns
+prob_hlight = learner_logreg$predict_newdata(hlight[, .(x1, x2)])$prob[, "1"]
+loss_hlight = c(-log(1 - prob_hlight[1]), -log(prob_hlight[2]))
+@
+
+When the agency digitized its paper archive, the species of some trees got lost.
+We want to predict the species $y$ (0 = ``beech'', 1 = ``oak'') from \texttt{DBH} ($x_1$) and \texttt{biomass} ($x_2$), training on the labeled archive trees.
+
+\begin{enumerate}[a)]
+
+\item A \textit{logistic regression} model yields the \textit{decision boundary} pictured below (dashed line).
+
+<<uc-cls-logreg-plot, fig.width = 8, out.width = "75%">>=
+vis_logreg = as_visualizer(task, learner = learner_logreg, retrain = FALSE)
+vis_logreg$set_theme(vis_theme)
+vis_logreg$add_boundary(alpha = 1)
+vis_logreg$add_training_data(alpha = 1)
+vis_logreg$add_points(hlight, col = "red", size = 5, shape = 1, alpha = 1)
+vis_logreg$plot() +
+  labs(title = "", fill = "probability for 1 ('oak')")
+@
+
+\begin{enumerate}[i)]
+  \item What can you say about the values of the training loss at the two highlighted (red) trees?
+  \item The model predicts $\pix = \Sexpr{fmt(prob_hlight[1])}$ for the highlighted beech at $\xv = (\Sexpr{fmt(hlight$x1[1])}, \Sexpr{fmt(hlight$x2[1])})^T$ and $\pix = \Sexpr{fmt(prob_hlight[2], 3)}$ for the highlighted oak at $\xv = (\Sexpr{fmt(hlight$x1[2])}, \Sexpr{fmt(hlight$x2[2])})^T$.
+    Compute the Bernoulli loss of both trees and compare it with the loss of a correctly classified oak with $\pix = 0.99$.
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item[i)] Both trees are misclassified ($\pix$ on the wrong side of 0.5).
+    \begin{itemize}
+      \item Both losses are positive and larger than $-\log(0.5) \approx 0.69$.
+      \item The oak lies much farther from the boundary: its probability is much more wrong, so its loss is much larger.
+    \end{itemize}
+  \item[ii)] Bernoulli loss: $\Lpixy = -y \log(\pix) - (1 - y) \log(1 - \pix)$
+    \begin{itemize}
+      \item beech ($y = 0$): $-\log(1 - \Sexpr{fmt(prob_hlight[1])}) = \Sexpr{fmt(loss_hlight[1])}$
+      \item oak ($y = 1$): $-\log(\Sexpr{fmt(prob_hlight[2], 3)}) = \Sexpr{fmt(loss_hlight[2])}$
+      \item correctly classified oak with $\pix = 0.99$: $-\log(0.99) \approx 0.01$
+      \item So one confidently misclassified oak contributes as much to the empirical risk as several hundred confidently and correctly classified trees.
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+\item The logistic regression model from a) predicts
+$$\pixt = s(\thx) = s(\theta_0 + \theta_1 x_1 + \theta_2 x_2)$$
+with the logistic function $s(z) = 1 / (1 + \exp(-z))$ and the estimated coefficients $\thetavh = (\hat\theta_0, \hat\theta_1, \hat\theta_2)^T = (\Sexpr{fmt(theta_hat[["(Intercept)"]])}, \Sexpr{fmt(theta_hat[["x1"]])}, \Sexpr{fmt(theta_hat[["x2"]])})^T$.
+Using the threshold 0.5, derive a decision rule for classifying a tree. The rule should be of the following form, where the conditions depend on $x_1$ and $x_2$:
+$$y = \begin{cases} \text{``oak''} & \text{if \ldots } \\ \text{``beech''} & \text{if } \ldots \end{cases}$$
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item $s$ is increasing and $s(0) = 0.5$, so $\pixt > 0.5$ holds exactly if $\thx > 0$:
+    $$y = \begin{cases} \text{``oak''} & \text{if } {\Sexpr{fmt(theta_hat[["(Intercept)"]])}} \Sexpr{fmt_signed(theta_hat[["x1"]])} x_1 \Sexpr{fmt_signed(theta_hat[["x2"]])} x_2 > 0 \\ \text{``beech''} & \text{otherwise} \end{cases}$$
+  \item Remark: since $\hat\theta_2 > 0$, solving for $x_2$ gives $x_2 > \Sexpr{fmt(intercept)} \Sexpr{fmt_signed(slope)} x_1$, the dashed line in a).
+    \begin{itemize}
+      \item Its slope is almost zero: given the biomass, the DBH barely matters.
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+<<uc-cls-generative-fit, include = FALSE>>=
+# Estimated class means and covariances, as used by LDA, QDA and naive Bayes
+x_by_class = split(dt[, .(x1, x2)], dt$class)
+mu_k = lapply(x_by_class, colMeans)
+sigma_k = lapply(x_by_class, cov)
+n_k = sapply(x_by_class, nrow)
+sigma_pooled = ((n_k[[1]] - 1) * sigma_k[[1]] + (n_k[[2]] - 1) * sigma_k[[2]]) / (sum(n_k) - 2)
+sigma_models = list(
+  LDA = list(sigma_pooled, sigma_pooled),
+  QDA = sigma_k,
+  NB = lapply(sigma_k, function(sigma) diag(diag(sigma)))
+)
+cor_within = sapply(sigma_k, function(sigma) cov2cor(sigma)[1, 2])
+
+# Contour line of a bivariate Gaussian density (ellipse covering the given probability mass)
+gauss_ellipse = function(mu, sigma, level = 0.9, n = 100) {
+  radius = sqrt(qchisq(level, df = 2))
+  angle = seq(0, 2 * pi, length.out = n)
+  pts = radius * cbind(cos(angle), sin(angle)) %*% chol(sigma)
+  data.table(x1 = mu[[1]] + pts[, 1], x2 = mu[[2]] + pts[, 2])
+}
+@
+
+\item Besides logistic regression, we fit three \textit{generative} classifiers: LDA, QDA and (Gaussian) naive Bayes.
+Each panel shows the decision regions of one model and its fitted class-conditional densities $\pdfxyk$ as ellipses (contour lines).
+
+<<uc-cls-generative-plot, fig.width = 12, fig.height = 4.2, out.width = "100%">>=
+panels = c(A = "QDA", B = "NB", C = "LDA")
+panel_learners = c(QDA = "classif.qda", NB = "classif.naive_bayes", LDA = "classif.lda")
+plots_generative = lapply(names(panels), function(panel) {
+  model = panels[[panel]]
+  ellipses = rbindlist(lapply(1:2, function(k) {
+    gauss_ellipse(mu_k[[k]], sigma_models[[model]][[k]])[, class := names(mu_k)[k]]
+  }))
+  vis = as_visualizer(task, learner = lrn(panel_learners[[model]], predict_type = "prob"))
+  vis$set_theme(vis_theme)
+  vis$add_boundary(alpha = 1)
+  vis$add_training_data(alpha = 0.2)
+  vis$plot() +
+    geom_path(data = ellipses, aes(x = x1, y = x2, group = class), inherit.aes = FALSE, linewidth = 0.8) +
+    scale_fill_viridis_c(limits = c(0, 1)) +
+    labs(title = paste("model", panel), fill = "probability for 1 ('oak')")
+})
+Reduce(`+`, plots_generative) + plot_layout(guides = "collect")
+@
+
+Assign LDA, QDA and naive Bayes to the models A, B and C, and justify your answer using the ellipses and the shape of the decision boundary. Which model assumptions does the data violate?
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{itemize}
+  \item Assignment:
+    \begin{itemize}
+      \item A = QDA: each class has its own, differently shaped and tilted ellipse; curved (quadratic) boundary.
+      \item B = naive Bayes: axis-parallel ellipses (features independent within each class); curved boundary.
+      \item C = LDA: same ellipse shape and orientation in both classes (shared covariance matrix); straight boundary.
+    \end{itemize}
+  \item Violated assumptions:
+    \begin{itemize}
+      \item Naive Bayes: within each species, DBH and biomass are strongly correlated (\Sexpr{fmt(cor_within[[1]])} for beeches, \Sexpr{fmt(cor_within[[2]])} for oaks).
+      \item LDA: the covariances differ between the species (beeches vary mostly in DBH, oaks mostly in biomass); its boundary is clearly tilted compared to the almost horizontal one of logistic regression.
+      \item QDA: its assumptions (one Gaussian per class, each with its own covariance matrix) match how the data were generated.
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+% Commented out (too hard for the time available), kept for later use:
+% \item \textbf{Bonus:} In another district, 90\% of the trees are beeches. You therefore set the LDA priors to
+% $\pi_0 = 0.9$ and $\pi_1 = 0.1$ instead of the shares in the archive. How does the decision boundary move?
+% Does its slope or its intercept change?
+%
+% Solution: In LDA, the prior only enters the intercept of the discriminant functions,
+% $w_{0k} = \log \pik - \frac{1}{2} \muk^T \Sigma^{-1} \muk$, and not $\bm{w}_k = \Sigma^{-1} \muk$.
+% Hence the slope stays the same and the boundary shifts in parallel towards the smaller class (oak):
+% from $x_2 = 4.88 - 0.48 x_1$ to $x_2 = 5.80 - 0.48 x_1$. More trees are classified as beeches.
+
+\end{enumerate}
