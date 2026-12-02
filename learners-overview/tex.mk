@@ -132,7 +132,7 @@ endef
 
 # Check if latex-math directory exists in the expected location
 define check_latex_math
-	@if [ ! -d "../../slidemk/latex-math" ]; then \
+	@if [ ! -d "../slidemk/latex-math" ]; then \
 		echo "Cannot find 'latex-math' in root directory"; \
 		exit 1; \
 	fi
