@@ -1,4 +1,17 @@
 \section{Solution Classifer 1}
+
+\textbf{Drawing the ROC curve and computing the AUC by hand} ($\np = 4$ positive, $\nn = 3$ negative observations; threshold $c$: predict $y = 1$ if $\pixh \ge c$):
+\begin{itemize}
+\item \textbf{Draw:} Rank the observations by decreasing $\hat\pi$ and start with $c = 1$ in $(0, 0)$. Lowering $c$, each positive moves TPR $1/\np$ up, each negative moves FPR $1/\nn$ right. If $k_+$ positives and $k_-$ negatives have the same $\hat\pi$, they cross the threshold together: one diagonal step, $k_-/\nn$ right and $k_+/\np$ up. The curve ends in $(1, 1)$ and never moves left or down.
+\item \textbf{AUC:} Each $c$ yields one ROC point $(\text{FPR}(c), \text{TPR}(c))$ with
+$$\text{TPR}(c) = \P(\pixh \ge c \mid y = 1) \quad \text{and} \quad \text{FPR}(c) = \P(\pixh \ge c \mid y = 0)$$
+estimated on the data by $\text{TP}/\np$ and $\text{FP}/\nn$. Lowering $c$ from 1 to 0 traces the curve from $(0, 0)$ to $(1, 1)$, and the AUC integrates over all thresholds:
+$$\text{AUC} = \int_0^1 \text{TPR} \text{ dFPR} = \int_{c = 1}^{0} \text{TPR}(c) \text{ dFPR}(c)$$
+By hand, add up the area below each step: $0$ for an up step, $\frac{1}{\nn} \cdot \text{TPR}$ for a right step, $\frac{k_-}{\nn} \cdot$ (average TPR before and after) for a diagonal step.
+\item \textbf{Check:} The AUC equals the fraction of the $\np \cdot \nn$ (positive, negative) pairs in which the positive is ranked higher; ties count $\frac{1}{2}$.
+\item \textbf{Example $\hat\pi_1$:} Labels by decreasing $\hat\pi_1$: Pos, Pos, Neg, Pos, Pos, Neg, Neg. The right steps lie at TPR $= \frac{2}{4}, 1, 1$, so $\text{AUC} = \frac{1}{3} \cdot (\frac{2}{4} + 1 + 1) = \frac{5}{6} \approx 0.83$ (10 of 12 pairs ranked correctly).
+\end{itemize}
+
 <<fig.height=2.25, echo = FALSE, warning=FALSE, message=FALSE>>=
 source("../../../slides/evaluation/rsrc/plot_roc.R")
 # Classifier 1
