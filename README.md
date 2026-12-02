@@ -1,6 +1,8 @@
 # Introduction to Machine Learning (I2ML)
 
 [![Course Website](https://img.shields.io/badge/Main_Course_Site-517FF7)](https://slds-lmu.github.io/i2ml/)
+[![slide-check](https://github.com/slds-lmu/lecture_i2ml/actions/workflows/slide-check.yaml/badge.svg?branch=master)](https://github.com/slds-lmu/lecture_i2ml/actions/workflows/slide-check.yaml)
+[![Slide status page](https://img.shields.io/badge/Slide_status_page-E0911F)](https://slds-lmu.github.io/lecture_i2ml/)
 
 This project offers a free, open source introductory and applied overview of supervised machine learning.
 
