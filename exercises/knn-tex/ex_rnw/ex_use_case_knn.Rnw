@@ -1,4 +1,4 @@
-% Exercise: k-nearest neighbors (Ch. 5): neighbors, feature scaling, extrapolation of k-NN regression.
+% Exercise: k-nearest neighbors (Ch. 5): feature scaling, extrapolation of k-NN regression.
 % Needs: ex_use_case_setup.Rnw. Solutions are shown if \ifsolution is true and show_solution = TRUE.
 
 <<uc-knn-table, include = FALSE>>=
@@ -27,7 +27,7 @@ $k$-NN needs no model fitting: it predicts for a new tree by looking at the $k$ 
 
 \item The table lists six labeled archive trees close to an unlabeled tree $\xv_\ast = (\Sexpr{fmt(x_star[["x1"]])}, \Sexpr{fmt(x_star[["x2"]])})^T$, together with their Euclidean distance to $\xv_\ast$,
 $$d(\xv, \xv_\ast) = \sqrt{(x_1 - x_{\ast, 1})^2 + (x_2 - x_{\ast, 2})^2}$$
-The last column shows the same distance if DBH is stored in cm instead of m.
+once with DBH stored in m and once with DBH stored in cm.
 
 \begin{minipage}{0.55\textwidth}
 \begin{center}
@@ -61,20 +61,21 @@ ggplot(data = trees_nn, aes(x = x1, y = x2)) +
 \end{minipage}
 
 \begin{enumerate}[i)]
-  \item Classify $\xv_\ast$ with $k$-NN for $k = 3$ and $k = 5$, with DBH in m.
-  \item Which trees are the three nearest neighbors if DBH is stored in cm, and what is the prediction for $k = 3$? Why does it change? What should you do before applying $k$-NN?
+  \item Classify $\xv_\ast$ with $k$-NN for $k = 3$, once with DBH in m and once with DBH in cm. Why does the prediction change? What should you do before applying $k$-NN?
   \item Would storing DBH in cm change the predictions of a logistic regression model?
 \end{enumerate}
 
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item[i)] The 3 nearest trees are \Sexpr{nearest("dist_m", 3)}, so $k = 3$ predicts ``\Sexpr{knn_vote("dist_m", 3)}''.
-    The 5 nearest trees are \Sexpr{nearest("dist_m", 5)}, so $k = 5$ predicts ``\Sexpr{knn_vote("dist_m", 5)}''.
-  \item[ii)] With DBH in cm, the 3 nearest trees are \Sexpr{nearest("dist_cm", 3)}, so $k = 3$ predicts ``\Sexpr{knn_vote("dist_cm", 3)}''.
-    Differences in DBH are now measured in units of 1 cm and completely dominate the differences in biomass (at most 0.3 t), so the biomass is practically ignored.
-    Before applying $k$-NN, bring the features to a comparable scale, e.g., by standardizing them (subtract the mean, divide by the standard deviation). mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).
-  \item[iii)] No: if $x_1$ is multiplied by 100, the estimated coefficient $\hat\theta_1$ is simply divided by 100, and all predictions stay the same.
+  \item[i)] Predictions for $k = 3$:
+    \begin{itemize}
+      \item DBH in m: nearest trees \Sexpr{nearest("dist_m", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_m", 3)}''.
+      \item DBH in cm: nearest trees \Sexpr{nearest("dist_cm", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_cm", 3)}''.
+      \item Why: DBH differences are now measured in units of 1 cm and completely dominate the biomass differences (at most 0.3 t), so the biomass is practically ignored.
+      \item Before $k$-NN: bring the features to a comparable scale, e.g., standardize them (subtract the mean, divide by the standard deviation); mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).
+    \end{itemize}
+  \item[ii)] No: if $x_1$ is multiplied by 100, the estimate $\hat\theta_1$ is simply divided by 100, and all predictions stay the same.
 \end{itemize}
 }
 \fi
@@ -87,16 +88,14 @@ trees_reg = data.table(
 knn_reg = function(x1_new, k = 3) mean(trees_reg[order(abs(x1 - x1_new))][seq_len(k), x2])
 x1_giant = 9
 pred_knn = knn_reg(x1_giant)
-# Linear model and polynomial of degree 4 on all archive trees, evaluated with rounded coefficients
-coef_lin_all = signif(coef(lm(x2 ~ x1, data = dt)), 4)
-coef_poly4_all = signif(coef(lm(x2 ~ poly(x1, 4, raw = TRUE), data = dt)), 4)
-pred_extra = c(
-  lin = sum(coef_lin_all * x1_giant^(0:1)),
-  poly4 = sum(coef_poly4_all * x1_giant^(0:4))
-)
+# Linear model and polynomial of degree 4 on all archive trees, evaluated with coefficients rounded to 2 decimals
+coef_lin_all = round(coef(lm(x2 ~ x1, data = dt)), 2)
+coef_poly4_all = round(coef(lm(x2 ~ poly(x1, 4, raw = TRUE), data = dt)), 2)
+eval_poly_all = function(coefs, x) sum(coefs * x^(seq_along(coefs) - 1))
+pred_extra = c(lin = eval_poly_all(coef_lin_all, x1_giant), poly4 = eval_poly_all(coef_poly4_all, x1_giant))
 @
 
-\item \textbf{Bonus:} $k$-NN also works for regression: it predicts the mean target of the $k$ nearest neighbors. The table lists eight archive trees.
+\item $k$-NN also works for regression: it predicts the mean target of the $k$ nearest neighbors. The table lists eight archive trees.
 
 \begin{center}
 \begin{tabular}{l*{8}{r}}
@@ -116,10 +115,15 @@ pred_extra = c(
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item[i)] The nearest trees have DBH 6.0, 5.5 and 4.5 m, so the prediction is $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn)}$ t.
-    For a DBH of 20 m, the three nearest trees are the same, so the prediction is again \Sexpr{fmt(pred_knn)} t (in fact, for every DBH from 4.75 m on, see plot).
-  \item[ii)] $k$-NN cannot extrapolate: beyond the data, it always predicts the same constant, and it never predicts a value outside the range of the observed targets.
-    This is safe (no impossible predictions like the negative biomass of the polynomial), but biased if biomass keeps growing with DBH, as the linear model assumes.
+  \item[i)] DBH \Sexpr{x1_giant} m: nearest trees have DBH 6.0, 5.5 and 4.5 m $\Rightarrow$ $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn)}$ t.
+    \begin{itemize}
+      \item DBH 20 m: same neighbors $\Rightarrow$ again \Sexpr{fmt(pred_knn)} t (in fact, for every DBH from 4.75 m on, see plot).
+    \end{itemize}
+  \item[ii)] $k$-NN cannot extrapolate: beyond the data, it predicts a constant and never leaves the range of the observed targets.
+    \begin{itemize}
+      \item Safe: no impossible predictions like the negative biomass of the polynomial.
+      \item But biased if biomass keeps growing with DBH, as the linear model assumes.
+    \end{itemize}
 \end{itemize}
 }
 \fi
