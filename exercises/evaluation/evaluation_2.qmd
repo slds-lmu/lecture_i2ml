@@ -29,7 +29,7 @@ notebook-view:
 ## Exercise 1: Overfitting & underfitting
 
 ::: {.callout-note title="Learning goals" icon=false}
-1. Discuss for given situations if they might lead to overfitting / underfitting
+1. Discuss, for the given situations, whether they might lead to overfitting / underfitting
 2. Judge whether over- and underfitting are properties of a learner or of a fixed model
 3. Discuss to what extent over- and underfitting can be avoided
 :::
@@ -56,9 +56,9 @@ a) For each of the following situations, indicate whether we would generally exp
 ::: {.sol}
 i. We expect the flexible learner to perform better because it covers a large number of hypotheses and we have enough data to tell them apart, so there is little risk of overfitting, while the inflexible learner might underfit.
 
-ii. With a flexible learner we might quickly run into overfitting here. The data situation, which we frequently encounter in biostatistics (e.g., genomics data), creates a high-dimensional and sparsely populated input space with few training points (relatively speaking) that are easy to overfit. Therefore, a low-degree polynomial should fare better (but note that it is not immune to overfitting either in this challenging setting). Some sort of feature selection could be advisable first.
+ii. With a flexible learner, we might quickly run into overfitting here. The data situation, which we frequently encounter in biostatistics (e.g., genomics data), creates a high-dimensional and sparsely populated input space with few training points (relatively speaking) that are easy to overfit. Therefore, a low-degree polynomial should fare better (but note that it is not immune to overfitting either in this challenging setting). Some sort of feature selection could be advisable first.
 
-iii. The inflexible learner will likely underfit here, so the flexible variant can be expected to perform better.
+iii. The inflexible learner will likely underfit here, so the flexible variant can be expected to perform better. However, keep in mind that with a too small training dataset, overfitting can still easily occur.
 
 iv. The flexible learner might interpolate between the noisy training samples, creating a wiggly curve that generalizes poorly, so we expect better performance from a less complex learner.
 :::
@@ -68,7 +68,7 @@ b) Are overfitting and underfitting properties of a learner or of a fixed model?
 ::: {.sol}
 Overfitting and underfitting are always connected to a particular fixed *model*, even though attributes of the underlying hypothesis space typically influence the tendency toward one or the other behavior, as we have seen in the previous question. In order to understand this, think of a classification problem with linearly separable data. Applying a QDA learner, which is able to learn more complex decision boundaries, poses a risk of overfitting with the chosen model, but the degree of overfitting depends on the model itself. In theory, the QDA learner is free to set equal covariances for the Gaussian class densities, amounting to LDA and *not* overfitting the data. Under- and overfitting are therefore properties of a specific model and not of an entire learner.
 
-A common strategy is to choose a rather flexible model class and encourage simplicity in the actual model by *regularization* (e.g., take a higher-degree polynomial but drive as many coefficients a possible toward zero, which you might know as LASSO regression).
+A common strategy is to choose a rather flexible model class and encourage simplicity in the actual model by *regularization* (e.g., take a higher-degree polynomial but drive as many coefficients as possible toward zero, which you might know as LASSO regression).
 :::
 
 c) Should we aim to completely avoid both overfitting and underfitting?
@@ -84,9 +84,10 @@ $$
 OF(\fh, L) = GE(\fh, L) - \riske(\fh, L)
 $$
 
-In order to avoid underfitting completely we would need to always find the universally loss-optimal model across arbitrary hypothesis spaces (the so-called *Bayes-optimal* model), which is obviously not something we can hope to achieve in general. Zero overfitting would mean to exactly balance theoretical generalization error and empirical risk, but the way empirical risk minimization is designed, our model will likely fare a bit worse on unseen test data.
+In order to avoid underfitting completely, we would need to always find the universally loss-optimal model across arbitrary hypothesis spaces (the so-called *Bayes-optimal* model), which is obviously not something we can hope to achieve in general. Zero overfitting would mean exactly balancing theoretical generalization error and empirical risk, but the way empirical risk minimization is designed, our model will likely fare a bit worse on unseen test data.
 
-In practice we will always experience these phenomena to some degree and finding a model that trades them off well is the holy grail in machine learning.
+In practice, we will always experience these phenomena to some degree, and finding a model that trades them off well is the holy grail in machine learning.
+Other aspects might also be worth considering: Complex models may be computationally more expensive, our GE-estimates might not be highly accurate (so identifying small under- and overfitting may be difficult), and there are also phenomena like benign overfitting or double descent.
 :::
 
 
@@ -127,7 +128,7 @@ Encode data and train classifier
 
 c) In order to evaluate your learner, compare the test MCE using
 
-   > 1. three times ten-fold cross validation (3x10-CV)
+   > 1. three times ten-fold cross-validation (3x10-CV)
    > 2. 10x3-CV
    > 3. 3x10-CV with stratification for the feature \texttt{foreign\_worker} to ensure equal representation in all folds
    > 4. a single holdout split with 90\% training data
@@ -167,7 +168,8 @@ d) Discuss and compare your findings and compare them to the training error comp
 ::: {.sol}
 Generalization error estimates are pretty stable across the different resampling strategies because we have a fairly large number (1000) of observations. Still, the pessimistic bias of small training sets is visible: 10x3-CV, using roughly 67% of data for training in each split, estimates a higher generalization error than 3x10-CV with roughly 90% training data. Stratification by `foreign_worker` does not seem to have much effect on the estimate. However, we see a glaring difference when we use a single 90%-10% split, where the estimated GE is quite different from 3x10-CV, meaning we got a different error just because of an (un)lucky split.
 
-Comparing the results (except for the unreliable one produced by a single split) with the training error from before indicates no serious overfitting. 
+Comparing the results (except for the unreliable one produced by a single split) with the training error from before indicates no serious overfitting.
+However, the difference is probably not due to pessimistic bias, since pessimistic bias from smaller training datasets seems to induce only small differences in test error (see above).
 :::
 
 ::: {.content-hidden when-profile="a"}
@@ -206,6 +208,8 @@ i. 10-CV: $10$ models.
 ii. 5x10-CV: $5 \cdot 10 = 50$ models.
 iii. LOO-CV: one model per observation, i.e. $n = 200$ models.
 iv. Subsampling with 25 iterations: $25$ models.
+
+Note, however, that training on more data points does often bring correspondingly higher costs.
 :::
 
 b) Now give the number of model fits **in general**, i.e. as a formula, for a data set of size $n$ with $k$ folds, $r$ repetitions and $B$ iterations:
@@ -227,7 +231,7 @@ v. subsampling / bootstrap with $B$ iterations: $B$
 c) Explain why LOO-CV becomes computationally prohibitive for large $n$, and name a resampling strategy that achieves a similarly low (pessimistic) bias at much lower cost.
 
 ::: {.sol}
-LOO-CV fits exactly $n$ models, so its cost grows linearly with the sample size. For large $n$ (say $10^5$ to $10^6$) this becomes infeasible -- and LOO additionally suffers from high variance. Repeated $k$-fold CV with a moderate $k$ (e.g. 5 or 10) trains on almost as much data (hence a similarly small pessimistic bias) but fits only $r \cdot k \ll n$ models, while averaging over the repetitions keeps the variance low. It is therefore usually the better choice.
+LOO-CV fits exactly $n$ models, so its cost grows linearly with the sample size. For large $n$ (say $10^5$ to $10^6$), this becomes infeasible -- and LOO additionally suffers from high variance. Repeated $k$-fold CV with a moderate $k$ (e.g. 5 or 10) trains on almost as much data (hence a similarly small pessimistic bias) but fits only $r \cdot k \ll n$ models, while averaging over the repetitions keeps the variance low. It is therefore usually the better choice.
 :::
 
 d) Both 3-times repeated 10-fold CV (3x10-CV) and 10-times repeated 3-fold CV (10x3-CV) fit exactly $30$ models, so their computational cost is roughly the same. Does this mean that both strategies provide GE estimates of the same quality? Explain your answer.
@@ -235,7 +239,7 @@ d) Both 3-times repeated 10-fold CV (3x10-CV) and 10-times repeated 3-fold CV (1
 ::: {.sol}
 No. The number of model fits only measures the computational cost, not the quality of the resulting estimate. With $k = 10$ folds, each model is trained on $90\%$ of the data, while $k = 3$ uses only about $67\%$. Models trained on considerably less data tend to perform worse, so 10x3-CV overestimates the generalization error of the final model (which is trained on the full data set) more strongly, i.e., it has a larger pessimistic bias. This matches what we observed empirically in Exercise 2 d), where 10x3-CV produced a higher error estimate than 3x10-CV.
 
-(As a side note, the costs are not even exactly equal: training on $67\%$ of the data is usually somewhat faster than training on $90\%$.)
+(As a side note, the costs are not even exactly equal: training on $67\%$ of the data is usually somewhat faster than training on $90\%$. So the better resulting estimate does come at a higher cost.)
 :::
 
 :::
