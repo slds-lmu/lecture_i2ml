@@ -70,13 +70,14 @@ ggplot(data = trees_nn, aes(x = x1, y = x2)) +
 \begin{itemize}
   \item[i)] Predictions for $k = 3$:
     \begin{itemize}
-      \item DBH in m: nearest trees \Sexpr{nearest("dist_m", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_m", 3)}''.
-      \item DBH in cm: nearest trees \Sexpr{nearest("dist_cm", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_cm", 3)}''.
-      \item Why: DBH differences are now measured in units of 1 cm and completely dominate the biomass differences (at most 0.3 t), so the biomass is practically ignored.
-      \item Before $k$-NN: bring the features to a comparable scale, e.g., standardize them (subtract the mean, divide by the standard deviation); mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).
+      \item DBH in m: nearest \Sexpr{nearest("dist_m", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_m", 3)}''
+      \item DBH in cm: nearest \Sexpr{nearest("dist_cm", 3)} $\Rightarrow$ ``\Sexpr{knn_vote("dist_cm", 3)}''
+      \item Why: in cm, DBH differences dominate biomass differences (at most 0.3 t) $\Rightarrow$ biomass practically ignored
+      \item Before $k$-NN: bring features to a comparable scale, e.g., standardize
     \end{itemize}
-  \item[ii)] No: if $x_1$ is multiplied by 100, the estimate $\hat\theta_1$ is simply divided by 100, and all predictions stay the same.
+  \item[ii)] No: $x_1$ times 100 $\Rightarrow$ $\hat\theta_1$ divided by 100 $\Rightarrow$ same predictions
 \end{itemize}
+\oral{standardize = subtract the mean, divide by the standard deviation; mlr3's \texttt{classif.kknn} does this by default (\texttt{scale = TRUE}).}
 }
 \fi
 
@@ -115,16 +116,17 @@ pred_extra = c(lin = eval_poly_all(coef_lin_all, x1_giant), poly4 = eval_poly_al
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item[i)] DBH \Sexpr{x1_giant} m: nearest trees have DBH 6.0, 5.5 and 4.5 m $\Rightarrow$ $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn)}$ t.
+  \item[i)] DBH \Sexpr{x1_giant} m: nearest trees 6.0, 5.5, 4.5 m $\Rightarrow$ $(7.1 + 6.2 + 4.0) / 3 = \Sexpr{fmt(pred_knn)}$ t
     \begin{itemize}
-      \item DBH 20 m: same neighbors $\Rightarrow$ again \Sexpr{fmt(pred_knn)} t (in fact, for every DBH from 4.75 m on, see plot).
+      \item DBH 20 m: same neighbors $\Rightarrow$ again \Sexpr{fmt(pred_knn)} t
     \end{itemize}
-  \item[ii)] $k$-NN cannot extrapolate: beyond the data, it predicts a constant and never leaves the range of the observed targets.
+  \item[ii)] $k$-NN cannot extrapolate: constant beyond the data, never leaves the range of observed targets
     \begin{itemize}
-      \item Safe: no impossible predictions like the negative biomass of the polynomial.
-      \item But biased if biomass keeps growing with DBH, as the linear model assumes.
+      \item vs.\ polynomial ($\Sexpr{fmt(pred_extra[["poly4"]])}$ t): safe, no impossible predictions
+      \item vs.\ linear model (\Sexpr{fmt(pred_extra[["lin"]])} t): biased (too low) if biomass keeps growing with DBH
     \end{itemize}
 \end{itemize}
+\oral{the prediction is constant for every DBH from 4.75 m on (plot).}
 }
 \fi
 

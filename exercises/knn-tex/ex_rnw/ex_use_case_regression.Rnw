@@ -11,6 +11,9 @@ slopes_species = c(
   beech = coef(lm(x2 ~ x1, data = dt[class == 0]))[["x1"]],
   oak = coef(lm(x2 ~ x1, data = dt[class == 1]))[["x1"]]
 )
+# Two points on the fitted line (read off at x1 = 2 and x1 = 6) and the resulting slope estimate for a)
+readoff = round(predict(fit_lin, data.frame(x1 = c(2, 6))), 1)
+slope_read = (readoff[[2]] - readoff[[1]]) / (6 - 2)
 @
 
 Estimating the biomass of trees is essential for assessing forest carbon stocks, but direct measurement is destructive and labor-intensive.
@@ -35,10 +38,11 @@ p_lm
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item Feature: \texttt{DBH} ($x_1$); target: \texttt{biomass} ($x_2$); task: regression.
-  \item Slope $\approx 1.4$ (fitted: \Sexpr{fmt(coef(fit_lin)[["x1"]])}): 1 m more DBH $\Rightarrow$ on average about 1.4 t more biomass.
-  \item Use: simple explanatory model or coarse predictive baseline.
+  \item Feature: $x_1$ (\texttt{DBH}); target: $x_2$ (\texttt{biomass}) $\Rightarrow$ regression
+  \item Slope from two points on the line: $\hat\theta_1 \approx (\Sexpr{fmt(readoff[[2]], 1)} - \Sexpr{fmt(readoff[[1]], 1)}) / (6 - 2) \approx \Sexpr{fmt(slope_read, 1)}$ (fitted: \Sexpr{fmt(coef(fit_lin)[["x1"]])})
+  \item Interpretation: 1 m more DBH $\Rightarrow$ on average \Sexpr{fmt(slope_read, 1)} t more biomass
 \end{itemize}
+\oral{such a model serves as a simple explanatory model or a coarse baseline for prediction.}
 }
 \fi
 
@@ -48,18 +52,18 @@ Come up with a suitable transformation of $x_1$ that might improve the model fit
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item Tendency: the model underestimates the biomass for large (and very small) $x_1$.
+  \item Tendency: biomass underestimated for large (and small) $x_1$
     \begin{itemize}
-      \item Residuals $y - \yh$: positive at both ends, negative in the middle.
-      \item The point cloud is bent upwards (convex).
+      \item residuals $y - \yh$ positive at both ends, negative in the middle $\Rightarrow$ cloud bent upwards (convex)
     \end{itemize}
-  \item Transformation: use $x_1^2$ instead of $x_1$.
+  \item Transformation: use $x_1^2$ instead of $x_1$
     \begin{itemize}
-      \item The point cloud of $(x_1^2, x_2)$ is close to a straight line (see plot).
-      \item Training MSE drops from \Sexpr{fmt(mse(fit_lin))} to \Sexpr{fmt(mse(fit_sq))}.
+      \item point cloud $(x_1^2, x_2)$: close to a straight line (plot)
+      \item model: straight line in $x_1^2$, parabola in $x_1$
+      \item training MSE: \Sexpr{fmt(mse(fit_lin))} $\to$ \Sexpr{fmt(mse(fit_sq))}
     \end{itemize}
-  \item Computation: still least squares, only with $x_1^2$ in place of $x_1$.
-  \item Interpretation: expected change in biomass per unit increase in $x_1^2$ (not in $x_1$).
+  \item Computation: still least squares, only with feature $x_1^2$
+  \item Interpretation: avg.\ change in biomass per unit increase in $x_1^2$ (not in $x_1$)
 \end{itemize}
 }
 \fi
@@ -124,17 +128,17 @@ The agency asks for the biomass of a giant tree with a DBH of \Sexpr{x1_giant} m
 \begin{itemize}
   \item Predictions for $x_1 = \Sexpr{x1_giant}$:
     \begin{itemize}
-      \item Linear model: $\fh_{\text{lin}}(\xv) = \Sexpr{poly_tex(coef_lin, x1_giant)} = \Sexpr{fmt(pred_giant[["lin"]])}$ t.
-      \item Polynomial: $\fh_{\text{poly}}(\xv) = \Sexpr{poly_tex(coef_poly4, x1_giant)} = \Sexpr{fmt(pred_giant[["poly4"]])}$ t.
-      \item With the exact (unrounded) coefficients, the polynomial even predicts $\Sexpr{fmt(pred_giant_exact)}$ t: since $\Sexpr{x1_giant}^4 = \Sexpr{x1_giant^4}$, tiny changes in the coefficients change the prediction a lot.
+      \item linear: $\fh_{\text{lin}}(\Sexpr{x1_giant}) = \Sexpr{poly_tex(coef_lin, x1_giant)} = \Sexpr{fmt(pred_giant[["lin"]])}$ t
+      \item polynomial: $\fh_{\text{poly}}(\Sexpr{x1_giant}) = \Sexpr{poly_tex(coef_poly4, x1_giant)} = \Sexpr{fmt(pred_giant[["poly4"]])}$ t
     \end{itemize}
-  \item Difference: both predictions are extrapolations (largest DBH in the archive: \Sexpr{fmt(max(dt$x1))} m).
+  \item Difference: both are extrapolations (largest DBH in archive: \Sexpr{fmt(max(dt$x1))} m)
     \begin{itemize}
-      \item Polynomial: outside the data, the highest-order term $\Sexpr{fmt(coef_poly4[[5]])} x_1^4$ dominates. The coefficients were only fitted to pass close to the data, so the curve drops steeply beyond them and predicts a negative biomass, which is impossible (see plot).
-      \item Linear model: continues the trend in a straight line. Plausible, but not supported by data either.
-      \item Far outside the data, no model prediction is reliable: tell the agency and, ideally, collect data on large trees.
+      \item polynomial: outside the data, $\Sexpr{fmt(coef_poly4[[5]])} x_1^4$ dominates $\Rightarrow$ steep drop, negative biomass (impossible, plot)
+      \item linear: continues the trend; plausible, but not supported by data either
+      \item far outside the data, no prediction is reliable $\Rightarrow$ tell the agency, collect data on large trees
     \end{itemize}
 \end{itemize}
+\oral{with the exact (unrounded) coefficients, the polynomial predicts $\Sexpr{fmt(pred_giant_exact)}$ t (plot): since $\Sexpr{x1_giant}^4 = \Sexpr{x1_giant^4}$, tiny coefficient changes matter a lot; the coefficients were only fitted to pass close to the data.}
 }
 \fi
 
@@ -185,28 +189,28 @@ p_species
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item[i)] Within each species, biomass grows roughly linearly with DBH, but with different slopes (see plot):
+  \item[i)] Within each species: roughly linear, but different slopes (plot)
     \begin{itemize}
-      \item beeches: about \Sexpr{fmt(slopes_species[["beech"]])} t per m, smaller DBH and less biomass;
-      \item oaks: about \Sexpr{fmt(slopes_species[["oak"]])} t per m.
+      \item beech: small DBH, flat slope ($\approx \Sexpr{fmt(slopes_species[["beech"]])}$ t/m)
+      \item oak: large DBH, steep slope ($\approx \Sexpr{fmt(slopes_species[["oak"]])}$ t/m)
     \end{itemize}
-  \item[ii)] Model (2) vs.\ (1):
+  \item[ii)] Why (2) better than (1):
     \begin{itemize}
-      \item The pooled cloud is the flat beech cloud (left) plus the steep oak cloud (right), so it bends upwards; $x_1^2$ imitates this bend.
-      \item The misfit of (1) is mainly caused by a \textit{missing feature} (species), not by a nonlinear relationship within a species.
+      \item pooled cloud = flat beech cloud (left) + steep oak cloud (right) $\Rightarrow$ bends upwards; $x_1^2$ imitates the bend
+      \item real cause of the misfit: missing feature (species), not a nonlinear relation within a species
     \end{itemize}
-    Model (3) vs.\ (4):
+  \item[] Why (3) helps less than (4):
     \begin{itemize}
-      \item (3): beeches $\theta_0 + \theta_1 x_1$, oaks $(\theta_0 + \theta_2) + \theta_1 x_1$, i.e., two parallel lines with the same slope.
-      \item (4): beeches $\theta_0 + \theta_1 x_1$, oaks $(\theta_0 + \theta_2) + (\theta_1 + \theta_3) x_1$, i.e., the product feature $x_1 x_3$ (an \textit{interaction}) gives each species its own slope, as in the data.
+      \item (3): beech $\theta_0 + \theta_1 x_1$, oak $(\theta_0 + \theta_2) + \theta_1 x_1$ $\Rightarrow$ parallel lines, same slope
+      \item (4): beech $\theta_0 + \theta_1 x_1$, oak $(\theta_0 + \theta_2) + (\theta_1 + \theta_3) x_1$ $\Rightarrow$ own slope per species (interaction $x_1 x_3$), as in i)
     \end{itemize}
-  \item[iii)] Model (4): best fit, easy to interpret (one line per species), species is cheap to record in the field.
+  \item[iii)] Choice: model (4): best fit, interpretable (one line per species), species cheap to record
     \begin{itemize}
-      \item Training MSEs are not a fair comparison in general: more flexible models always reach a lower training MSE, so compare test errors (Chapter 4).
-      \item Here, (4) has only 4 parameters for \Sexpr{nrow(dt)} trees, so overfitting plays no role.
-      \item Trees whose species is unknown: the species must be predicted first.
+      \item Fair? Not in general: more flexible models always have lower training MSE $\Rightarrow$ compare test errors (Ch.\ 4)
+      \item here: only 4 parameters for \Sexpr{nrow(dt)} trees $\Rightarrow$ overfitting negligible
     \end{itemize}
 \end{itemize}
+\oral{for trees without a species label, the species must be predicted first (Exercise 2).}
 }
 \fi
 
@@ -259,14 +263,12 @@ best_degree = mse_degree[which.min(test), degree]
 \begin{itemize}
   \item[i)] Curves:
     \begin{itemize}
-      \item A = training MSE: decreases with $d$, since higher-degree polynomials contain all lower-degree ones and can always fit the 30 training trees at least as well.
-      \item B = test MSE, U-shaped: $d = 1$ underfits (misses the bend); $d \geq 6$ overfits (the polynomial wiggles between the few training points and explodes at the edges, where training points are sparse).
+      \item A = training MSE: decreases with $d$ (higher degree contains lower ones $\Rightarrow$ fits training data at least as well)
+      \item B = test MSE: U-shaped; $d = 1$ underfits (misses the bend), $d \geq 6$ overfits (wiggles, explodes at the sparse edges)
     \end{itemize}
-  \item[ii)] $d = \Sexpr{best_degree}$: lowest test MSE (\Sexpr{fmt(mse_degree[degree == best_degree, test])}); for similar test errors, prefer the simpler model.
-    \begin{itemize}
-      \item Note: repeatedly splitting into training and test set is itself a resampling method (subsampling).
-    \end{itemize}
+  \item[ii)] Choice: $d = \Sexpr{best_degree}$ (lowest test MSE: \Sexpr{fmt(mse_degree[degree == best_degree, test])})
 \end{itemize}
+\oral{for similar test errors, prefer the simpler model; repeated train/test splitting is a resampling method (subsampling).}
 }
 \fi
 
@@ -302,10 +304,10 @@ ggplot(data = dt_new, aes(x = x1, y = x2)) +
 \ifsolution
 \myboxshow{\textbf{Solution.}
 \begin{itemize}
-  \item Line 2 = L2 loss: squared residuals give the three wrong trees a huge weight, so the line is pulled towards them (slope \Sexpr{fmt(coef(fit_l2)[[2]])} vs.\ \Sexpr{fmt(coef(fit_clean)[[2]])} on the correct data).
-  \item Line 1 = L1 loss: absolute residuals grow only linearly, so the line is robust and stays close to the bulk of the data (slope \Sexpr{fmt(coef(fit_l1)[[2]])}).
-  \item Even better than a robust loss: find and correct the wrong entries.
+  \item Line 2 = L2 loss: squared residuals give the 3 wrong values huge weight $\Rightarrow$ line pulled towards them (slope \Sexpr{fmt(coef(fit_l2)[[2]])} vs.\ \Sexpr{fmt(coef(fit_clean)[[2]])} on correct data)
+  \item Line 1 = L1 loss: absolute residuals grow only linearly $\Rightarrow$ robust, stays with the bulk of the data (slope \Sexpr{fmt(coef(fit_l1)[[2]])})
 \end{itemize}
+\oral{even better than a robust loss: find and correct the wrong entries.}
 }
 \fi
 

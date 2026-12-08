@@ -1,0 +1,173 @@
+% Exercise: k-NN with mixed feature types: Gower distance.
+% Used in: ic_knn.Rnw, ic_sol_knn.Rnw. Solutions are shown if \ifsolution is true.
+% Same data as the test exam exercise ../testexam-tex/ex_rnw/ex_knn_gower.Rnw.
+
+<<gower-setup, include = FALSE>>=
+library(data.table)
+library(ggplot2)
+fmt = function(x, digits = 3) formatC(x, format = "f", digits = digits)
+
+obs = data.table(
+  id = 1:3,
+  x1 = c(-2, 1, 2),
+  x2 = c(-1, 0, 2),
+  status = c("married", "divorced", "single")
+)
+x_star = list(x1 = 0, x2 = 0, status = "single")
+
+# Ranges of the numeric features in the data
+range_1 = diff(range(obs$x1))
+range_2 = diff(range(obs$x2))
+
+# Feature-wise differences to x_star, then the aggregated distances
+obs[, `:=`(
+  diff_1 = abs(x1 - x_star$x1),
+  diff_2 = abs(x2 - x_star$x2),
+  d_status = as.integer(status != x_star$status)
+)]
+obs[, `:=`(
+  gower = (diff_1 / range_1 + diff_2 / range_2 + d_status) / 3,
+  gower_num = (diff_1 / range_1 + diff_2 / range_2) / 2,
+  # Euclidean with one-hot encoded status (for the remark): a status mismatch differs in 2 dummy columns
+  eucl_onehot = sqrt(diff_1^2 + diff_2^2 + 2 * d_status),
+  eucl_scaled = sqrt((diff_1 / range_1)^2 + (diff_2 / range_2)^2 + 2 * d_status)
+)]
+nearest = function(col) obs[which.min(get(col)), id]
+
+# LaTeX table rows: data (task), per-feature Gower distances (solution a), comparison (solution b)
+rows_data = paste(obs[, sprintf("$\\xi[%i]$ & $%g$ & $%g$ & %s \\\\", id, x1, x2, status)], collapse = "\n")
+rows_gower = paste(obs[, sprintf(
+  "$\\xi[%i]$ & $\\frac{%g}{%g}$ & $\\frac{%g}{%g}$ & $%i$ & $%s$ \\\\",
+  id, diff_1, range_1, diff_2, range_2, d_status, fmt(gower)
+)], collapse = "\n")
+rows_compare = paste(obs[, sprintf("$\\xi[%i]$ & $%s$ & $%s$ \\\\", id, fmt(gower_num), fmt(gower))], collapse = "\n")
+@
+
+For $k$-NN we need a distance between observations. Here, the features are of mixed type:
+two numeric features $x_1, x_2$ and one categorical feature
+$x_{\text{status}} \in \{\text{single}, \text{married}, \text{divorced}\}$.
+We are given three observations $\xi[1], \xi[2], \xi[3]$ and a new observation
+$\xv^\ast = (0, 0, \text{single})$ (red point).
+
+\begin{minipage}{0.4\textwidth}
+\begin{center}
+\begin{tabular}{lrrl}
+  \hline
+  & $x_1$ & $x_2$ & $x_{\text{status}}$ \\
+  \hline
+  \Sexpr{rows_data}
+  \hline
+  $\xv^\ast$ & $0$ & $0$ & single \\
+  \hline
+\end{tabular}
+\end{center}
+\end{minipage}
+\hfill
+\begin{minipage}{0.55\textwidth}
+<<gower-plot, fig.width = 4.2, fig.height = 3, out.width = "100%">>=
+plot_dt = rbind(
+  obs[, .(x1, x2, status, label = sprintf("x^{(%i)}", id), is_new = FALSE)],
+  data.table(x1 = x_star$x1, x2 = x_star$x2, status = x_star$status, label = "x^'*'", is_new = TRUE)
+)
+ggplot(plot_dt, aes(x = x1, y = x2)) +
+  geom_point(aes(shape = status, colour = is_new), size = 3) +
+  geom_text(aes(label = label), parse = TRUE, nudge_y = 0.4, size = 3.5) +
+  scale_colour_manual(values = c("FALSE" = "black", "TRUE" = "red"), guide = "none") +
+  scale_x_continuous(limits = c(-2.5, 2.5), breaks = -2:2) +
+  scale_y_continuous(limits = c(-2.5, 2.5), breaks = -2:2) +
+  coord_equal() +
+  labs(x = expression(x[1]), y = expression(x[2]), shape = expression(x[status])) +
+  theme_bw(base_size = 10)
+@
+\end{minipage}
+
+\begin{enumerate}[a)]
+
+\item Choose a distance measure from the lecture that can handle mixed feature types.
+  Compute the distance between $\xv^\ast$ and each observation, and find the 1-neighborhood $N_1(\xv^\ast)$.
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+The Gower distance averages per-feature distances $d_j$ (on the slides written as $d_{gower}(x_j, \tilde{x}_j)$):
+$$d_{gower}(\xv, \xtil) = \frac{\sumjp \delta_{x_j, \tilde{x}_j} \cdot d_j(x_j, \tilde{x}_j)}
+  {\sumjp \delta_{x_j, \tilde{x}_j}}$$
+Each feature type gets its own distance $d_j \in [0, 1]$:
+$$d_j(x_j, \tilde{x}_j) = \begin{cases}
+  \frac{|x_j - \tilde{x}_j|}{R_j} & \text{if feature } j \text{ is numeric} \\
+  \I(x_j \neq \tilde{x}_j) & \text{if feature } j \text{ is categorical}
+\end{cases}$$
+where $R_j = \max_i x_j^{(i)} - \min_i x_j^{(i)}$ is the range of feature $j$ in the data.
+\begin{itemize}
+  \item No feature is missing, so $\delta_{x_j, \tilde{x}_j} = 1$ for all $j$, and the Gower distance is the plain
+    mean over the $p = 3$ features: $d_{gower}(\xv, \xtil) = \frac{1}{3} (d_1 + d_2 + d_{\text{status}})$.
+  \item Ranges: $R_1 = 2 - (-2) = \Sexpr{range_1}$ and $R_2 = 2 - (-1) = \Sexpr{range_2}$
+    ($\xv^\ast$ lies inside both ranges, so including it or not makes no difference).
+  \item Worked out for $\xi[1] = (-2, -1, \text{married})$:
+    $$d_{gower}(\xv^\ast, \xi[1]) = \frac{1}{3} \Big( \frac{|-2 - 0|}{4} + \frac{|-1 - 0|}{3}
+      + \I(\text{single} \neq \text{married}) \Big) = \frac{1}{3} \Big( \frac{2}{4} + \frac{1}{3} + 1 \Big)
+      = \Sexpr{fmt(obs$gower[1])}$$
+  \item All observations:
+    \begin{center}
+    \renewcommand{\arraystretch}{1.6}
+    \begin{tabular}{lcccc}
+      \hline
+      & $d_1$ & $d_2$ & $d_{\text{status}}$ & $d_{gower}(\xv^\ast, \xi)$ \\
+      \hline
+      \Sexpr{rows_gower}
+      \hline
+    \end{tabular}
+    \end{center}
+  \item $\Rightarrow$ $N_1(\xv^\ast) = \{\xi[\Sexpr{nearest("gower")}]\}$, the observation with the smallest
+    Gower distance.
+  \item Remark, why not Euclidean? It needs numbers, so $x_{\text{status}}$ must be one-hot encoded
+    (one 0/1 column per category).
+    \begin{itemize}
+      \item Unscaled, it depends on the units: here it picks $\xi[\Sexpr{nearest("eucl_onehot")}]$,
+        and with $x_1$ in cm, the status would hardly matter at all.
+      \item With $x_1, x_2$ scaled to $[0, 1]$, it works fine (here it also picks
+        $\xi[\Sexpr{nearest("eucl_scaled")}]$). Gower has this scaling built in, counts a mismatch as exactly 1
+        (with one-hot, two columns differ), and handles missing values via $\delta$.
+      \item Many categories: a zip code with 1000 levels becomes 1000 mostly-zero columns. If these are
+        standardized like numeric features, rare categories get large values and their mismatches dominate the
+        distance. In Gower, a categorical feature stays a single 0/1 term.
+    \end{itemize}
+\end{itemize}
+}
+\fi
+
+\item Compare with the numeric features only.
+\begin{enumerate}[i)]
+  \item Compute the Gower distance using only $x_1$ and $x_2$. Which observation is now the nearest neighbor of
+    $\xv^\ast$? Why does the result differ from a)?
+  \item Suppose $x_1$ were measured in a different unit, e.g., in cm instead of m (all values of $x_1$ multiplied
+    by 100). Would the Gower distances change?
+\end{enumerate}
+
+\ifsolution
+\myboxshow{\textbf{Solution.}
+\begin{center}
+\begin{tabular}{lcc}
+  \hline
+  & $d_{gower}$ ($x_1, x_2$ only) & $d_{gower}$ (all features) \\
+  \hline
+  \Sexpr{rows_compare}
+  \hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item[i)] Without the status, $\xi[\Sexpr{nearest("gower_num")}]$ is the nearest neighbor. The status decides:
+    $\xi[3]$ has the same status as $\xv^\ast$ ($d_{\text{status}} = 0$), $\xi[2]$ does not ($d_{\text{status}} = 1$).
+    \begin{itemize}
+      \item A mismatch in a categorical feature costs 1, as much as two values at opposite ends of a numeric
+        feature's range.
+      \item Gower weights all features equally. If the status is less relevant, it can get a smaller weight
+        (see the slide ``Standardization and Weights'').
+    \end{itemize}
+  \item[ii)] No. Multiplying $x_1$ by 100 multiplies both $|x_1 - \tilde{x}_1|$ and $R_1$ by 100, so $d_1$ is unchanged
+    (e.g., $\frac{200}{400} = \frac{2}{4}$ for $\xi[1]$). Same idea for heights between 150 and 180 cm:
+    $\frac{|175 - 160|}{30} = \frac{|1.75 - 1.60|}{0.30} = 0.5$.
+\end{itemize}
+}
+\fi
+
+\end{enumerate}
