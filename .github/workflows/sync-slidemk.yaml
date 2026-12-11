@@ -57,10 +57,15 @@ jobs:
     steps:
       # A dispatched run may be started on any branch; the copy always goes
       # to the default branch. The schedule event carries no repository
-      # payload, so ask the API.
+      # payload, so ask the API. The lookup is its own command: inside the
+      # echo's argument a failing `gh api` would not stop the step, and the
+      # job would go on with an empty branch name.
       - name: Find the default branch
         id: default
-        run: echo "branch=$(gh api "repos/$REPO" --jq .default_branch)" >> "$GITHUB_OUTPUT"
+        run: |
+          branch="$(gh api "repos/$REPO" --jq .default_branch)"
+          [ -n "$branch" ] || { echo "no default branch for $REPO" >&2; exit 1; }
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
       # Credentials stay in this checkout: the job pushes with GITHUB_TOKEN.
       - name: Checkout lecture
