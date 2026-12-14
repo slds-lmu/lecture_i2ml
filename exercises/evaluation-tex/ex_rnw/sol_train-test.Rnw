@@ -3,68 +3,62 @@
 \begin{itemize}
   \item $\GEfull$ is the \emph{expected future performance} of learner $\ind$ with configuration $\lamv$ trained on $\ntrain$ observations and evaluated with performance measure $\rho$.
   \item In $
-    \GEfull = \lim_{\ntest \rightarrow \infty} \E_{\Dtrain,\Dtest \sim \Pxy}
-      \left[ \rho \bigl(\yv, \F_{\Dtest, \ind(\D_{\mathrm{train}}, \lamv)}\bigr) \right]$,
-  the randomness comes from repeatedly sampling train and test sets $\Dtrain,\Dtest$ from $\Pxy$.
+    \GEfull = \lim_{\ntest \rightarrow \infty} \E
+      \left[ \rho \bigl(\yv, \F_{\Dtest, \ind(\Dtrain, \lamv)}\bigr) \right]$,
+  the randomness comes from repeatedly sampling train and test sets $\Dtrain,\Dtest$ of $\ntrain$ and $\ntest$ i.i.d. observations from $\Pxy$, independently of each other.
   \item For each draw:
   \begin{itemize}
     \item We train a model $\ind(\Dtrain,\lamv)$ on $\Dtrain$.
     \item We evaluate its performance $\rho(\yv, \F_{\Dtest, \ind(\Dtrain,\lamv)})$ on an independent test set $\Dtest$.
   \end{itemize}
-  \item Taking the expectation over all such draws and the limit $\ntest \to \infty$ removes randomness from the particular test set and yields the true expected performance of the learner for training size $\ntrain$.
+  \item Taking the expectation over all such draws removes the randomness of the particular train and test sets. The limit $\ntest \to \infty$ makes the result independent of the test set size (relevant for measures that are not means of pointwise losses, e.g., RMSE, whose expectation depends on $\ntest$). Together, this yields the true expected performance of the learner for training size $\ntrain$.
 \end{itemize}
 
-\item[2)] \textbf{Empirical estimation of $\GE(\ind, \lamv, \ntrain = 100, \rho)$ when we can sample from $\Pxy$}
+\item[2)] \textbf{Empirical estimation of $\GEfull[100]$ when we can sample from $\Pxy$}
 \begin{itemize}
   \item Repeat the following for $k = 1, \dots, K$:
   \begin{itemize}
     \item Draw a training set $\Dtraini[k]$ of size $\ntrain = 100$ from $\Pxy$.
     \item Draw an independent test set $\Dtesti[k]$ of size $\ntest$ (large) from $\Pxy$.
     \item Train the learner: $\fh^{[k]} = \ind(\Dtraini[k], \lamv)$.
-    \item Compute the performance on the test set: $
-      \rho\!\left(\yv_{\Jtesti[k]},
-        \F_{\Jtesti[k], \ind(\Dtraini[k], \lamv)}\right).$
+    \item Compute the performance on the test set: $\rho(\yv^{[k]}, \F_{\Dtesti[k], \fh^{[k]}})$, where $\yv^{[k]}$ denotes the labels of $\Dtesti[k]$.
   \end{itemize}
-  \item Average $K$ values: $
-    \widehat{\GE}_K(\ind, \lamv, \ntrain = 100, \rho)
-      = \frac{1}{K} \sum_{k=1}^K
-        \rho\!\left(\yv_{\Jtesti[k]},
-          \F_{\Jtesti[k], \ind(\Dtraini[k], \lamv)}\right).$
-  \item For $K, \ntest \rightarrow \infty$, the estimator converges to the theoretical quantity
-  $\GE(\ind, \lamv, \ntrain = 100, \rho)$.
+  \item Average the $K$ values:
+  $$
+    \GEh_K = \frac{1}{K} \sum_{k=1}^K \rho(\yv^{[k]}, \F_{\Dtesti[k], \fh^{[k]}}).
+  $$
+  \item For $K, \ntest \rightarrow \infty$, $\GEh_K$ converges to $\GEfull[100]$ (law of large numbers). For $\rho = \rho_L$, $K \to \infty$ alone suffices, since each term already has expectation $\GEfull[100]$.
 \end{itemize}
 
-\item[3)] \textbf{Effect of training size $|\Jtrain|$ on the bias of the hold-out estimator}
+\item[] \textbf{Remark on the hold-out notation.} For $n = 6$, the split $\Jtrain = (1, 3, 4, 6)$ and $\Jtest = (2, 5)$ gives $\Dtrain = (\xyi[1], \xyi[3], \xyi[4], \xyi[6])$, $\yv_{\Jtest} = (y^{(2)}, y^{(5)})$ and, for regression, $\F_{\Jtest, f} = (f(\xv^{(2)}), f(\xv^{(5)}))^T$. In general, $\yv_J = \yJDef$ for an index vector $J$ of length $m$, and $\F_{J, f} \in \R^{m \times g}$ is the matrix of prediction scores whose $i$-th row is $f(\xv^{(J^{(i)})})$ ($g = 1$ for regression). Index vectors (rather than sets) also allow repeated indices, as in the bootstrap.
+
+\item[3)] \textbf{Effect of training size $\ntrain$ on the bias of the hold-out estimator}
 \begin{itemize}
-  \item In practice we only have a fixed data set $\D$ of size $n$. The target we care about is the generalization error of a learner trained on \emph{all} available data, i.e.:
-  \[
-    \GEfull = \GE(\ind, \lamv, \ntrain = n, \rho),
-  \]
-  \item Hold-out splitting uses only a subset $\Dtrain$ of size $|\Jtrain| < n$ for training and a disjoint subset $\Dtest$ for testing. The empirical estimator is
-    ${\GEh(\ind, \lamv, (\Jtrain, \Jtest), \rho)}
-      = \rho\!\left(\yv_{\Jtest},
-        \F_{\Jtest, \ind(\Dtrain, \lamv)}\right).$
-  \item Because models trained on fewer points are typically worse on average than models trained on all $n$ points, the estimator is \emph{pessimistically biased}:
-  \[
-    \E_{(\Jtrain,\Jtest)} \Bigl[ \GEh(\ind, \lamv, (\Jtrain, \Jtest), \rho) \Bigr]
-      \;\geq\; \GEfull.
-  \]
-  \item For regression tasks with loss-based measures such as MSE or MAE, this inequality means we systematically \emph{overestimate} the true expected loss of a model trained on all $n$ observations.
+  \item In practice we only have a fixed data set $\D$ of size $n$. The target we care about is the learner's expected performance over fresh training sets of the size of \emph{all} available data, i.e., $\GEfull[n]$.
+  \item Hold-out splitting uses only a subset $\Dtrain$ of size $\ntrain < n$ for training and a disjoint subset $\Dtest$ for testing.
+  \item If the split is chosen independently of the i.i.d. data, $\Dtrain$ and $\Dtest$ are independent i.i.d. samples of sizes $\ntrain$ and $\ntest$, so $\GEh$ is one draw of the term inside the expectation in the definition of $\GEfull$. For $\rho = \rho_L$, its mean does not depend on $\ntest$. Taking the expectation over the random data set $\D$ and the split therefore gives
+  $$
+    \E[\GEh] = \GEfull,
+  $$
+  so the bias is exactly $\GEfull - \GEfull[n]$.
+  \item Because models trained on fewer points are typically worse on average than models trained on all $n$ points, typically $\GEfull \geq \GEfull[n]$, i.e., the estimator is \emph{pessimistically biased}: it overestimates the expected loss (e.g., MSE or MAE) of a model trained on all $n$ observations.
+  \item If the learning curve $\ntrain \mapsto \GEfull$ is decreasing (typical, but not guaranteed), this bias grows as $\ntrain$ decreases and shrinks as $\ntrain$ approaches $n$.
 \end{itemize}
 
-\item[4)] \textbf{Effect of training size $|\Jtrain|$ on the variance of the hold-out estimator}
+\item[4)] \textbf{Effect of training size $\ntrain$ on the variance of the hold-out estimator}
 \begin{itemize}
-  \item We have the constraint $|\Jtrain| + |\Jtest| = n$.
-  \item \textbf{Large} training size $|\Jtrain|$:
+  \item We have the constraint $\ntrain + \ntest = n$. With $\rho = \rho_L$, $\GEh$ is the mean loss of the fitted model over the $\ntest$ test observations.
+  \item \textbf{Large} training size $\ntrain$:
   \begin{itemize}
-    \item $|\Jtest|$ is small $\Rightarrow$ $\rho(\cdot)$ is computed on few test observations.
-    \item The estimator ${\GEh(\ind, \lamv, (\Jtrain, \Jtest), \rho)}$ has \emph{high variance} across different splits.
+    \item $\ntest$ is small $\Rightarrow$ $\rho(\cdot)$ is computed on few test observations.
+    \item For a given fitted model, the variance of this mean loss is proportional to $1 / \ntest$, so it is high for small $\ntest$.
   \end{itemize}
-  \item \textbf{Small} training size $|\Jtrain|$:
+  \item \textbf{Small} training size $\ntrain$:
   \begin{itemize}
-    \item $|\Jtest|$ is large $\Rightarrow$ variance due to the test set is reduced.
-    \item But the model is trained on few data points, which increases pessimistic bias as in (3).
+    \item $\ntest$ is large $\Rightarrow$ the variance of the mean loss for a given fitted model is reduced.
+    \item But the model is trained on few data points, so its expected loss \emph{can} vary more across training sets, which adds variance. If the learning curve is decreasing (see 3)), the pessimistic bias also increases.
   \end{itemize}
-  \item There is a \emph{trade-off} between bias and variance when choosing $|\Jtrain|$: larger $|\Jtrain|$ decreases bias but increases variance; smaller $|\Jtrain|$ decreases variance but increases bias.
+  \item The total variance of $\GEh$ combines both sources, so it can move either way when $\ntrain$ changes. Choosing $\ntrain$ is a \emph{trade-off}: a larger $\ntrain$ increases the variance of the mean test loss, while a smaller $\ntrain$ reduces it but can make the fitted model less stable and, for a decreasing learning curve, increases the bias. A common rule of thumb is to use about $2/3$ of the data for training.
+  \item Hold-out is the case $B = 1$ of the resampling estimator $\GEhresa$ from the slides, which aggregates the hold-out estimates of $B$ splits $\JJ = \JJset$. Averaging over several splits reduces the variance, which allows larger training sets.
 \end{itemize}
 \end{enumerate}
