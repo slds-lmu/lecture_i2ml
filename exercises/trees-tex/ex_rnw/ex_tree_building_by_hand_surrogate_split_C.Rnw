@@ -1,29 +1,38 @@
-%\section*{Data C (missing value in $X_1$)}
-\[
-\begin{array}{c|ccc}
-\text{Obs} & X_1 & X_2 & Y\\\hline
-1 & 1.0 & 2.0 & 0\\
-2 & 2.0 & 2.1 & 4\\
-3 & \text{NA} & 2.2 & 6\\
+\textit{This exercise is optional. Learning goal: understand why missing values in the training data can bias the choice of the split feature.}
+
+The training data now contain a missing value in $x_1$:
+
+\begin{center}
+\begin{tabular}{c|cc|c}
+$i$ & $x_1$ & $x_2$ & $y$ \\ \hline
+1 & 1.0 & 2.0 & 0 \\
+2 & 2.0 & 2.1 & 4 \\
+3 & NA & 2.2 & 6 \\
 4 & 4.0 & 3.0 & 9
-\end{array}
-\]
+\end{tabular}
+\end{center}
+
+When a split on feature $x_j$ is evaluated, only the $m_j$ observations for which $x_j$ is not missing are used.
+The table shows, for every candidate split of the root node, the risk before and after the split on these observations (same risk as in Exercise 1) and the resulting improvement:
+
+\begin{center}
+\begin{tabular}{c|c|c|c|c}
+Split & $m_j$ & Risk before & Risk after & Improvement \\ \hline
+$x_1 < 1.5$ & 3 & 40.67 & 12.5 & 28.17 \\
+$x_1 < 3.0$ & 3 & 40.67 & 8 & 32.67 \\
+$x_2 < 2.05$ & 4 & 42.75 & 12.67 & 30.08 \\
+$x_2 < 2.15$ & 4 & 42.75 & 12.5 & 30.25 \\
+$x_2 < 2.6$ & 4 & 42.75 & 18.67 & 24.08
+\end{tabular}
+\end{center}
+
+Some implementations rank the candidate splits by the \emph{adjusted improvement}
+$$\Delta^{\text{adj}}_j = \frac{m_j}{|\Np|} (\text{risk before} - \text{risk after})$$
+where $|\Np|$ is the number of observations in the node $\Np$.
 
 \begin{enumerate}
-\item Find the best first split at the root while \emph{discarding} every row that has an NA in the feature currently being evaluated.
-State the chosen feature, threshold, and the resulting post-split risk.
-
-\item Repeat the search but now rank candidate splits by the \emph{adjusted improvement}
-    \[
-        \Delta^{\mathrm{adj}}_j \;=\;
-        \frac{m_j}{m}\,\bigl(R_{\text{parent on }j}-R_{\text{children on }j}\bigr),
-    \]
-where $m$ is the node size and $m_j$ the number of non-missing values for
-feature~$j$.
-Report the selected split and its adjusted improvement.
-
-\item Compare the two splits and explain why the adjustment can be preferred when many values are missing.
-
-\item How could surrogate splits be used to tackle the NA issue?
+  \item Which split is chosen if the candidates are ranked by improvement, and which if they are ranked by adjusted improvement?
+  (It suffices to adjust the best split of each feature.)
+  \item Why is the risk before the split different for $x_1$ and $x_2$?
+  Explain why the adjustment is sensible when a feature has many missing values.
 \end{enumerate}
-

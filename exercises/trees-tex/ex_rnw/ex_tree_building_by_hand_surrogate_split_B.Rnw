@@ -1,44 +1,51 @@
-% \medskip
-%\section*{Data B (no missing, two features)}
-\[
-\begin{array}{c|ccc}
-\text{Obs} & X_1 & X_2 & Y\\\hline
-1 & 1.0 & 2.4 & 0\\
-2 & 2.0 & 2.6 & 4\\
-3 & 3.0 & 3.0 & 6\\
-4 & 4.0 & 4.0 & 9
-\end{array}
-\]
+\textit{Learning goals: construct a surrogate split by hand and use it to predict for an observation with missing feature values.}
+
+Some weeks ago, our research group used logistic regression for the intensive care task from Exercise 2.
+Its utility for the hospital turned out to be limited: there is not always time for the nurses to ask patients about their weight, leaving $x_{\text{weight}}$ as NA, and the logistic regression model has no possibility to reasonably deal with missing values.
+Researcher Lisa wonders whether a CART model can handle missing feature values during prediction.
+It can, with the help of \textbf{surrogate splits}. Here you construct one by hand on a small data set.
+
+A regression tree with a single split has been fitted to the data in the left table.
+Its root split, the \emph{primary split}, is $x_1 < 4.5$, and the last column shows the child node of each observation.
+The tree predicts $\hat y = 2$ in the left and $\hat y = 9$ in the right child node.
+
+A surrogate split is a decision stump (tree of depth 1) on a different feature that predicts the child node of the primary split.
+Its quality is measured by the \emph{agreement}: the fraction of observations in the node that both splits send to the same child node, i.e., the accuracy of the stump.
+To find a surrogate on $x_2$, the upper right table shows the observations sorted by $x_2$, and the lower right table the agreement of the candidate surrogate splits \enquote{$x_2 < t$ goes left}.
+
+\begin{center}
+\begin{minipage}{0.34\textwidth}
+\centering
+\begin{tabular}{c|cc|c|c}
+$i$ & $x_1$ & $x_2$ & $y$ & Child node \\ \hline
+1 & 1 & 3 & 1 & left \\
+2 & 2 & 2 & 2 & left \\
+3 & 3 & 9 & 3 & left \\
+4 & 4 & 4 & 2 & left \\
+5 & 5 & 6 & 8 & right \\
+6 & 6 & 7 & 10 & right
+\end{tabular}
+\end{minipage}
+\begin{minipage}{0.62\textwidth}
+\centering
+\begin{tabular}{l|cccccc}
+$x_2$ (sorted) & 2 & 3 & 4 & 6 & 7 & 9 \\ \hline
+Observation $i$ & 2 & 1 & 4 & 5 & 6 & 3 \\
+Child node under $x_1 < 4.5$ & left & left & left & right & right & left
+\end{tabular}
+
+\bigskip
+
+\begin{tabular}{l|ccccc}
+$t$ & 2.5 & 3.5 & 5 & 6.5 & 8 \\ \hline
+Agreement & $3/6$ & $4/6$ & \textbf{?} & $4/6$ & $3/6$
+\end{tabular}
+\end{minipage}
+\end{center}
 
 \begin{enumerate}
-    \item Assume you fitted a CART of depth 1 which picks the root split $X_1<2.5$. Build a \textbf{surrogate split} at the root that mimics this primary split using only $X_2$.
-    State (i) the surrogate rule and (ii) its \emph{agreement} with the primary partition, where
-    \[
-    \text{agreement} \;=\;
-    \frac{\#\{\text{rows sent to the same child by both splits}\}}
-                {\text{total rows in the node}}.
-    \]
-\item A new observation has $X_1=\text{NA}$ and $X_2=2.30$. Using the surrogate idea, where is this observation routed and what would you predict?
-%Verify by fitting and plotting a small CART in R (hint: use \texttt{rpart} with \texttt{cp=0}, then \texttt{rpart.plot}).
-%Note: rpart requires train data with NA values to learn a surrogate, also it requires enough data points in the leaf nodes which makes it difficult for this tiny toy example to verify the surrogate split.
-
-<<rpart-surrogate-new, echo=FALSE, eval = FALSE, results='markup'>>=
-library(rpart)
-library(rpart.plot)
-dat <- data.frame(
-  X1 = c(0, 1, 2, NA, 4, 5),
-  X2 = c(2, 2.4, 2.6, 3.0, 4.0, 5.0),
-  Y  = c(0, 0, 4, 6, 9, 12)
-)
-fit <- rpart(
-  Y ~ X1 + X2,
-  data = dat,
-  method = "anova",
-  control = rpart.control(cp = 0, minsplit = 1, minbucket = 1, maxdepth = 1, xval = 0)
-)
-summary(fit)
-rpart.plot(fit, roundint = FALSE)
-print(fit, digits = 3)
-@
+  \item Fill in the missing entry. State the best surrogate split on $x_2$ and its agreement.
+  \item A new observation has $x_1 = \text{NA}$ and $x_2 = 8$. To which child node is it sent, and what is the prediction?
+  \item Which training observation would the surrogate split from (a) send to the wrong child node?
+  What does this mean for Lisa's plan to use CART when the weight of a patient is missing?
 \end{enumerate}
-
