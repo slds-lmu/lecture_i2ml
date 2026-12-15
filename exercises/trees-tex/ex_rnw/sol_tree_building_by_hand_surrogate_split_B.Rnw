@@ -1,54 +1,26 @@
-%\section*{Data B (no missing, two features)}
-
 \begin{enumerate}
-\item \textbf{Surrogate split for primary split $X_1<2.5$:}
+\item \textbf{Best surrogate split: $x_2 < 5$ with agreement $5/6$.}
 
-The actual CART picks the root split $X_1 < 2.5$. To mimic this primary split with a surrogate that only uses $X_2$, we fit a stump where the target is whether $X_1 < 2.5$ holds.
+Observations 2, 1, 4 go left (all correct) and 5, 6, 3 go right (5 and 6 correct, 3 wrong), so the agreement is $(3 + 2) / 6 = 5/6$.
+All other candidates agree on at most 4 observations.
 
-The surrogate dataset becomes:
-\[
-\begin{array}{c|cc}
-\text{Obs} & X_2 & {X_1<2.5} (Y_{\text{new}})\\\hline
-1 & 2.4 & 1\\
-2 & 2.6 & 1\\
-3 & 3.0 & 0\\
-4 & 4.0 & 0
-\end{array}
-\]
+\item \textbf{Right child node, $\hat y = 9$.}
 
-Now we find the best split on $X_2$ to predict $Y_{\text{new}}$. Candidate split points for $X_2$: $\{2.5, 2.8, 3.5\}$.
+The primary feature $x_1$ is missing, so the surrogate $x_2 < 5$ is used.
+Since $8 \geq 5$, the observation goes to the right child node, which predicts the mean $(8 + 10) / 2 = 9$ of its training labels.
 
-For each split on $X_2$, we evaluate agreement with the primary split $X_1 < 2.5$:
+\item \textbf{Observation 3.}
 
-\[
-\begin{array}{|c|c|c|}
-\hline
-\text{Split on }X_2 & \text{Agreement} & \text{Notes} \\\hline
-X_2 < 2.5 & 3/4 = 0.75 & \text{obs 2 misrouted} \\
-X_2 < 2.8 & 4/4 = 1.0 & \text{perfect} \\
-X_2 < 3.5 & 3/4 = 0.75 & \text{obs 3 misrouted} \\\hline
-\end{array}
-\]
-
-\textbf{Best surrogate rule:} $\boxed{X_2 < 2.8}$ with perfect agreement = $1.0$.
-\item \textbf{Prediction with missing $X_1$ using surrogate + CART check:}
-
-New observation: $X_1=\text{NA}$, $X_2=2.30$.
-
-\begin{compactitem}
-    \item Primary split (actual CART): $X_1 < 2.5$. Missing $X_1$ triggers surrogate.
-    \item Best surrogate: $X_2 < 2.8$. Since $2.30 < 2.8$, route to the \emph{left} child of the root (same side as obs 1,2).
-    \item Prediction (left child mean) is $\hat y \approx 2$ (mean of obs 1,2).
-\end{compactitem}
+With $x_2 = 9$ the surrogate sends it right, although it belongs to the left child node.
+A surrogate split only approximates the primary split, so predictions for observations with missing values can be worse.
+For Lisa this means: CART can still produce a prediction when the weight is missing, but this only works well if age or blood pressure are related to weight closely enough to mimic the splits on weight.
+\end{enumerate}
 
 \textbf{Surrogate mechanism (brief):}
 
 \begin{compactitem}
- \item (i) Pick primary split on available data. % (with adjusted improvement if training data has NAs).
- \item (ii) Create surrogates on other features that mimic the primary partition.
- \item (iii) Rank by agreement.
- \item (iv) At prediction, if primary feature is missing, use best available surrogate to route.
+ \item (i) Pick the primary split on the available data, then fit stumps on the other features that predict its child nodes.
+ \item (ii) Rank them by agreement and keep those that are better than sending all observations to the larger child node (here: 4 of the 6 observations are in the left child, so a surrogate needs agreement above $4/6$).
+ \item (iii) At prediction, if the primary feature is missing, use the best available surrogate to route; if none is available, send the observation to the larger child node.
+ \item Details depend on the implementation: rpart stores up to 5 surrogates per node, other implementations send missing values to a fixed side or require imputation.
 \end{compactitem}
-
-\end{enumerate}
-

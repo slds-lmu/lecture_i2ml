@@ -1,38 +1,62 @@
-In this exercise you will build a small CART regression tree by hand on a tiny dataset.
+\textit{Learning goals: understand what greedy optimization does and does not guarantee; see how strongly a tree can react to a small change in the data.}
 
-%\section*{Data A (no missing, one feature)}
-\[
-\begin{array}{c|cc}
-\text{Obs} & X_1 & Y\\\hline
-1 & 1.0 & 0\\
-2 & 2.0 & 4\\
-3 & 3.0 & 6\\
-4 & 4.0 & 9
-\end{array}
-\]
+Our medical research group has just learned about a new learner: Classification and Regression Trees (CART).
+Enthusiastic about its ability to be applied to both classification and regression tasks, the team is eager to use CART for their practical research. \\
+However, there is still some discussion about some properties of the algorithm.
+Researcher Laetitia describes how the tree is grown by greedy optimization.
+This means each time a node $\Np$ is split, all possible points $t$ for all features $x_j$ are compared in terms of their empirical risk $\risk(\Np, j, t)$.
+The split is then made with regards to the combination of feature and split point $(j, t)$ that results in the lowest risk on the training data.
+Starting with the root node (containing all observations), this is recursively applied until a stopping criterion is hit. \\
+Researcher Holger concludes this means that CART picks the optimal element of the hypothesis space $\Hspace$, i.e. there can be no other element of $\Hspace$ with lower empirical risk on the training data under consideration of the stopping criterion.
+Before you start: do you agree with Holger?
 
-\textbf{Parent stats:} $\bar y = 4.75$, $\mathrm{SSE}_{\text{parent}} = \sum\nolimits_i (y_i-\bar y)^2 = 42.75$.
+To check Holger's claim, the group looks at a tiny regression data set with a single feature (left table).
+The tree is grown with $L_2$ loss, so the risk of a node $\Np$ is $\risk(\Np) = \sum_{(\xv, y) \in \Np} (y - c_{\Np})^2$, where $c_{\Np}$ is the mean of $y$ in $\Np$.
+The risk of a split is the sum of the risks of its two child nodes, $\risk(\Np, j, t) = \risk(\Nl) + \risk(\Nr)$, and the total risk of a tree is the sum of the risks of its leaves. \\
+\textbf{Stopping criterion:} the tree may contain at most two splits (i.e., three leaves).
+After the root split, the second split is made in the child node where it reduces the total risk the most.
 
-\textbf{Candidate splits (precomputed means, just plug into SSE):}
-\[
-\begin{array}{c|c|c|c|c}
-\text{Split on }X_1 & \text{Left obs} & \text{Right obs} & \bar y_L & \bar y_R\\\hline
-1.5 & \{1\} & \{2,3,4\} & 0 & 19/3\ (\approx 6.33)\\
-2.5 & \{1,2\} & \{3,4\} & 2 & 7.5\\
-3.5 & \{1,2,3\} & \{4\} & 10/3\ (\approx 3.33) & 9
-\end{array}
-\]
-Compute $\mathrm{SSE}_{\text{split}} = \sum_{i \in L}(y_i-\bar y_L)^2 + \sum_{i \in R}(y_i-\bar y_R)^2$ for each row.
+With a single feature, every node of every possible tree contains consecutive observations.
+The risks of all these nodes are given in the right table.
+
+\begin{center}
+\begin{minipage}{0.25\textwidth}
+\centering
+\begin{tabular}{c|cc}
+$i$ & $x_1$ & $y$ \\ \hline
+1 & 1 & 0 \\
+2 & 2 & 4 \\
+3 & 3 & 6 \\
+4 & 4 & 9
+\end{tabular}
+\end{minipage}
+\begin{minipage}{0.6\textwidth}
+\centering
+\begin{tabular}{l|c|c|c}
+Node (observations) & $y$ values & $c_{\Np}$ & $\risk(\Np)$ \\ \hline
+any single observation & -- & -- & 0 \\
+$\{1, 2\}$ & 0, 4 & 2 & \textbf{?} \\
+$\{2, 3\}$ & 4, 6 & 5 & 2 \\
+$\{3, 4\}$ & 6, 9 & 7.5 & 4.5 \\
+$\{1, 2, 3\}$ & 0, 4, 6 & $10/3$ & 18.67 \\
+$\{2, 3, 4\}$ & 4, 6, 9 & $19/3$ & 12.67 \\
+$\{1, 2, 3, 4\}$ & 0, 4, 6, 9 & 4.75 & 42.75
+\end{tabular}
+\end{minipage}
+\end{center}
 
 \begin{enumerate}
-    \item Sketch a scatter plot of $(x_1,y)$ and the globally optimal 2-split tree. Show that the total SSE equals 2.
-    \item Run CART's greedy search:
-    \begin{enumerate}
-    \renewcommand{\labelenumii}{(\roman{enumii})}
-        \item List all candidate split points for $X_1$.
-        \item For each candidate, compute SSE and identify the best first split.
-        \item Grow the second split greedily and report the final 2-split tree.
-    \end{enumerate}
-    \item Compare the greedy 2-split tree with the optimal one. Are they the same?
-\end{enumerate}
+  \item Grow the greedy tree: compute the missing table entry $\risk(\{1, 2\})$, use the table to choose the root split among $x_1 < t$ with $t \in \{1.5, 2.5, 3.5\}$, and make the second split.
+  Report the final tree and its total risk.
+  \item Is there a tree with two splits that has a lower total risk? Is Holger right?
+  \item The label of the second observation is corrected from $\yi[2] = 4$ to $\yi[2] = 4.5$. The node risks are now:
 
+  \begin{center}
+  \begin{tabular}{l|c|c|c|c|c|c}
+  Node & $\{1, 2\}$ & $\{2, 3\}$ & $\{3, 4\}$ & $\{1, 2, 3\}$ & $\{2, 3, 4\}$ & $\{1, 2, 3, 4\}$ \\ \hline
+  $\risk(\Np)$ & 10.125 & 1.125 & 4.5 & 19.5 & 10.5 & 42.19
+  \end{tabular}
+  \end{center}
+
+  Grow the greedy tree again. What do you observe, and what does this tell you about CART?
+\end{enumerate}
