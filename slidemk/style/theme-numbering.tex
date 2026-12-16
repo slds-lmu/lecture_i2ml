@@ -1,0 +1,52 @@
+% ------------------------------------------------------------------------
+% Per-lecture frame numbering machinery.
+%
+% Maintains a counter that resets per lecture and is reflected in the
+% slide footer (e.g. "12 / 47" for the current lecture, not the whole
+% bundled deck). Works by reading per-lecture labels from the .aux file.
+% ------------------------------------------------------------------------
+
+% Workarounds for slide numbering
+% \AtBeginLecture is provided by the beamer class
+% Contents placed at beginning of document
+\AtBeginLecture{%
+  % Decrement counter, so slide 1 is after the title slide
+  \global\advance\c@lecture by -1
+  % Writing counter to aux file and console
+  % Presumably useful when combining multiple slides to one large tex file to ensure numbering is correct
+  \immediate\write\@auxout {\string \newlabel{lect:@@\thelecture}{{\insertframenumber}}}%
+  \typeout{[LECTURE]=[\thelecture][\insertlecture][\thepage][\theframenumber]}%
+  \usebackgroundtemplate{}
+}
+
+% Define \endlecture command to be placed just before \end{document}
+% Sets counter to current frame number
+\def\endlecture{%
+  \setcounter{lectureframenumber}{\insertframenumber}%
+  \expandafter\addjustlectureframenumber\csname r@lect:@@\thelecture\endcsname%
+  \immediate\write\@auxout {\string \newlabel{endlect:@@\thelecture}{{\thelectureframenumber}}}%
+}
+
+% counter for framenumber for current lecture
+\newcounter{lectureframenumber}
+
+% \@setref sometimes (depending on version) calls \@firstoftwo#1\@empty\@empty\@empty\null, sometimes \@firstoftwo#1\null
+% in the former case, we would prefer to use \@firstoffive
+% We therefore define a macro that returns its first argument and drops all tokens until it finds '\null'.
+\long\def\@eatnull#1#2\null{#1}
+
+% redefine \ref (it has been redefined somewhere by the beamerclass)
+\def\lectureref#1{\expandafter\@setref\csname r@#1\endcsname\@eatnull{#1}}
+
+% Forward-reference-safe variant of \lectureref. The endlect:@@N label is only
+% written at \endlecture (end of document), so on the first pdflatex pass it is
+% undefined; calling \lectureref (\@setref) then warns "undefined reference" on
+% every frame. \lectureref@orelse prints #2 instead while the label is not yet
+% defined — no warning — and latexmk's rerun fills in the real value. (lect:@@N
+% is consumed via \csname/\ifx\relax, which never warns, so only the footer's
+% per-lecture total needs this.)
+\def\lectureref@orelse#1#2{\ifcsname r@#1\endcsname\lectureref{#1}\else#2\fi}
+
+% adjust framenumbers for lecture (check whether reference is already defined)
+\def\addjustlectureframenumber#1{\ifx#1\relax\else%
+    \addtocounter{lectureframenumber}{-\lectureref{lect:@@\thelecture}}\fi}

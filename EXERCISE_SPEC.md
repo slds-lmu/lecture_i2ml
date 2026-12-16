@@ -402,6 +402,7 @@ The `ex_` tabset under b) is only needed when the task hands out code (e.g. data
   - **Check after every change.** Re-render all sheets in HTML and PDF and look for unrendered commands.
 - Including the raw `.tex` does not work: the include pastes the file into the Markdown as is, so `\mathds{R}` and `\bm{\theta}` stay unrendered in the HTML. Loading it into the LaTeX preamble works for the PDF only (Appendix).
 - latex-math already generates such a file, `latex-math/combined.qmd`. Proposal: include it instead of the copy (`{{< include ../../latex-math/combined.qmd >}}`), then re-render all sheets and compare. The switch changes a few definitions, all compatibly (Appendix).
+- Since the slidemk migration (2026-12) the lecture-local `latex-math/` is gone: the slides' macros live centrally in `lecture_service_2/latex-math/`, and this repo carries a read-only copy of its `.tex` files in `slidemk/latex-math/` (the Rnw sheets and cheatsheets read it there). `combined.qmd` is not part of that copy; the proposal above needs it added to the copy (`lecture_service_2/bin/slidemk-vendor.sh`) or generated here.
 
 ### 12. In-class sheets (D1)
 

@@ -1,0 +1,61 @@
+% ------------------------------------------------------------------------
+% Page geometry + speaker margin (16:9 vs 4:3 toggle).
+%
+% If `nospeakermargin.tex` exists in the slide build directory, the
+% legacy 4:3 layout (no margin) is used. Otherwise a 16:9 layout with
+% a right-side speaker margin (carrying the lecture logo) is used.
+% Makefiles toggle this by creating/removing the marker file.
+%
+% The logo is drawn by default; `\speakerlogofalse` in `local/local.tex`
+% keeps the margin but drops the logo. The background template is expanded
+% at shipout, so the switch takes effect although local.tex loads later.
+% ------------------------------------------------------------------------
+
+\usepackage{calc}
+
+\newif\if@speakermargin
+\IfFileExists{nospeakermargin.tex}{\@speakermarginfalse}{\@speakermargintrue}
+
+\newif\ifspeakerlogo
+\speakerlogotrue
+
+% original: paperwidth: 128mm x 96mm
+% --> set 'speakerwidth' to 42.6666666667mm to get identical slides
+
+% Define lengths. slidewidth is used in both if-arms
+\newlength{\speakerwidth}
+\newlength{\logooffset}
+\newlength{\slidewidth}
+
+\if@speakermargin
+  % If the file exists -> add margin (16:9)
+  \geometry{paperwidth=170.6666666667mm,paperheight=96mm}
+
+  \setlength{\logooffset}{2mm}
+  \setlength{\speakerwidth}{42.6666666667mm}  % slide is 4:3
+  %\setlength{\speakerwidth}{34mm}  % 20% speaker
+  \setlength{\slidewidth}{\paperwidth-\speakerwidth}
+
+  \definecolor{marginbg}{HTML}{FFFFFF}  % white margin
+
+  \setbeamertemplate{background}{%
+    \begin{tikzpicture}[overlay,remember picture]
+      \path [fill=marginbg] (\slidewidth,0) rectangle (\paperwidth,-\paperheight);
+
+      \ifspeakerlogo
+        \node[anchor=north,text width=0.8\speakerwidth,align=center,font=\Huge] at ([shift={(-\speakerwidth/2,-\logooffset)}]current page.north east) {
+          % Logo is specific to the lecture so it can change, but the path must always be the same
+          \includegraphics[width=0.6\speakerwidth]{../../local/logo.pdf}\\
+        };
+      \fi
+    \end{tikzpicture}%
+  }
+\else
+  % If the file does exist -> old 4:3 layout, no margin
+  \geometry{paperwidth=128mm,paperheight=96mm}
+  \setlength{\slidewidth}{\paperwidth}
+  \setbeamersize{text margin left=0.8cm,text margin right=0.8cm}
+\fi
+
+% Default beamer text margins (in 16:9 mode the right sidebar is the speaker margin)
+\setbeamersize{text margin left=0.8cm,text margin right=0.8cm,sidebar width right=\speakerwidth}

@@ -1,0 +1,127 @@
+% ------------------------------------------------------------------------
+% Title slide (\titlemeta), section title slide, and \lecturechapter helper.
+% ------------------------------------------------------------------------
+
+% Helper macros for \titlemeta - needed because environments
+% cannot be placed directly inside \if...\fi constructs
+\newcommand{\includeGraphicsColumn}[1]{%
+  \begin{column}{.45\textwidth}
+    \begin{figure}[!b]
+      \includegraphics[width=0.9\textwidth, keepaspectratio]{#1}
+      \ifcsname titlecaption\endcsname
+        \caption*{\titlecaption}
+      \fi
+    \end{figure}
+  \end{column}%
+}
+
+\newcommand{\includeLearningGoalsColumn}[1]{%
+  \begin{column}{.55\textwidth}
+    {\normalsize\bfseries Learning goals}
+    \normalfont
+    \begin{itemize}
+      \small
+      #1
+    \end{itemize}
+  \end{column}%
+}
+
+% Needed for trimming whitespace around \titlemeta arguments
+% Seemingly least bad option. See also
+% https://tex.stackexchange.com/questions/484288/command-for-nulifying-spaces-string-trim-in-latex
+\usepackage{trimspaces}
+\newcommand{\trim}[1] {\trim@spaces@noexp{#1}}
+
+% Chapter title — set once per chapter in slides/<chapter>/chapter.tex via
+% \chaptertitle{...}, auto-loaded by preamble-slides.tex. Stored in
+% \thechaptertitle and rendered by \titlemeta below. \gdef (not \newcommand) so
+% the empty default and \@emptychaptertitle compare equal via \ifx.
+\gdef\thechaptertitle{}
+\gdef\@emptychaptertitle{}
+\newcommand{\chaptertitle}[1]{\gdef\thechaptertitle{#1}}
+
+% Main title slide wrapper.
+% Uses \title{} (lecture title, from local/local.tex) and \chaptertitle{}
+% (chapter title, from chapter.tex). Example title on slide:
+%   Introduction to Machine Learning   (lecture title, from \title)
+%   CART                               (chapter title, from \chaptertitle)
+%   Advantages \& Disadvantages        (deck title, arg 1)
+% -------------------------------
+% - Argument 1: deck title, e.g. Advantages \& Disadvantages
+% - Argument 2: relative path to title figure, may be empty, e.g. figure/cart_dis_1
+% - Argument 3: \item elements for learning goals, may be empty.
+\newcommand{\titlemeta}[3]{%
+
+  % Section title = chapter title (if any) over the deck title (arg 1). The
+  % deck title is left out when it equals the chapter title: the single deck of
+  % a chapter takes the chapter title as its deck title, and its title page
+  % shows no subtitle. Both are trimmed and expanded with \protected@edef
+  % (robust commands such as \textbf or \\ stay unexpanded, so fragile
+  % commands cannot break the build), then compared token by token with \ifx.
+  \protected@edef\@titlemeta@deck{\trim@spaces{#1}}%
+  \protected@edef\@titlemeta@chapter{%
+    \expandafter\trim@spaces\expandafter{\thechaptertitle}}%
+  \ifx\thechaptertitle\@emptychaptertitle
+    \lecturechapter{#1}%
+  \else\ifx\@titlemeta@deck\@titlemeta@chapter
+    \lecturechapter{\thechaptertitle}%
+  \else
+    \lecturechapter{\thechaptertitle\\#1}%
+  \fi\fi
+
+  % \title{} must be set before \begin{document} (done in local/local.tex);
+  % \inserttitle yields the lecture title, e.g. "Introduction to Machine Learning".
+  \lecture{\inserttitle}
+
+  \begin{frame}[noframenumbering,plain]
+    \vspace*{1cm}
+    {\LARGE\bfseries\inserttitle}
+    \vspace*{0.5cm}
+
+    % Insert section title defined via \lecturechapter
+    % \par ensures that spacing is ok when linebreak happens
+    \if\lecturesection\@empty\relax\else%
+      {\LARGE\bfseries\lecturesection\par}%
+    \fi%
+
+    \vfill
+
+    % Using columns env to put things side-by-side rather than minipage
+    % see https://latex-beamer.com/tutorials/columns/
+    \begin{columns}[c] % align columns (c)enter or (T)op
+      % if checks if argument (detokenized?) is empty, i.e. equal to \relax
+      \if\relax\detokenize{#2}\relax\else%
+        \includeGraphicsColumn{#2}
+      \fi
+
+      \if\relax\detokenize{#3}\relax\else%
+        \includeLearningGoalsColumn{#3}
+      \fi
+    \end{columns}%
+  \end{frame}
+}
+
+% Used by \titlemeta to stash the section title (chapter over deck).
+\newcommand{\lecturechapter}[1]{%
+  \gdef\lecturesection{#1}
+}
+\lecturechapter{}
+
+% ------------------------------------------------------------------------
+% Section title slide
+% ------------------------------------------------------------------------
+
+% we start with section 0 (instead of default 1)
+\setcounter{section}{0}
+
+% Not sure if sections are used?
+\AtBeginSection[]{%
+  \begin{frame}
+    \begin{center}
+      \usebeamercolor[fg]{structure}
+      \vspace*{\stretch{1}}
+      {\fontsize{16}{20}\bfseries\selectfont\insertsection}\\[0.1cm]
+      \vspace*{\stretch{2}}
+    \end{center}
+  \end{frame}
+}
